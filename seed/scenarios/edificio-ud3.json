@@ -1,0 +1,277 @@
+{
+  "name": "Edificio UD3",
+  "description": "Tres módulos, ocho actividades y 326 L. Una mezcladora, reuso activado.",
+  "target": 300,
+  "reuse": true,
+  "transfer": 2,
+  "crews": 0,
+  "calendar_start": "2026-12-02T14:00:00Z",
+  "modules": [
+    {
+      "id": "M1",
+      "name": "Planta baja",
+      "deadline": 280
+    },
+    {
+      "id": "M2",
+      "name": "Primer nivel",
+      "deadline": null
+    },
+    {
+      "id": "M3",
+      "name": "Segundo nivel",
+      "deadline": null
+    }
+  ],
+  "mixer": {
+    "min": 20,
+    "max": 100,
+    "step": 10,
+    "count": 1,
+    "start": 0,
+    "end": 1440,
+    "delay": 5
+  },
+  "materials": [
+    {
+      "id": "cemento",
+      "unit": "kg",
+      "price": 5.1,
+      "stock": 180
+    },
+    {
+      "id": "arena",
+      "unit": "kg",
+      "price": 0.38,
+      "stock": 900
+    },
+    {
+      "id": "agua",
+      "unit": "L",
+      "price": 0.04,
+      "stock": 180
+    }
+  ],
+  "recipes": [
+    {
+      "id": "MA-1",
+      "name": "Multiuso estándar",
+      "type": "M-A",
+      "allowed": [
+        "block",
+        "ladrillo",
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.24,
+        "arena": 1.45,
+        "agua": 0.22
+      },
+      "prep": 8,
+      "application": 1,
+      "wait": 1,
+      "life": 100,
+      "operation": 12
+    },
+    {
+      "id": "MA-2",
+      "name": "Multiuso rápida",
+      "type": "M-A",
+      "allowed": [
+        "block",
+        "ladrillo",
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.28,
+        "arena": 1.38,
+        "agua": 0.24
+      },
+      "prep": 6,
+      "application": 0.85,
+      "wait": 0.8,
+      "life": 80,
+      "operation": 15
+    },
+    {
+      "id": "MB-1",
+      "name": "Mampostería económica",
+      "type": "M-B",
+      "allowed": [
+        "block",
+        "ladrillo"
+      ],
+      "ingredients": {
+        "cemento": 0.2,
+        "arena": 1.5,
+        "agua": 0.22
+      },
+      "prep": 10,
+      "application": 1.12,
+      "wait": 1.15,
+      "life": 90,
+      "operation": 10
+    },
+    {
+      "id": "MC-1",
+      "name": "Acabado estándar",
+      "type": "M-C",
+      "allowed": [
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.18,
+        "arena": 1.35,
+        "agua": 0.25
+      },
+      "prep": 7,
+      "application": 0.95,
+      "wait": 1,
+      "life": 75,
+      "operation": 11
+    }
+  ],
+  "activities": [
+    {
+      "id": "C1",
+      "module": "M1",
+      "name": "Soporte habilitado 1",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 40,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C2",
+      "module": "M2",
+      "name": "Soporte habilitado 2",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 30,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C3",
+      "module": "M3",
+      "name": "Soporte habilitado 3",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 50,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "B1",
+      "module": "M1",
+      "name": "Pega de block",
+      "kind": "block",
+      "demand": 60,
+      "duration": 42,
+      "wait": 30,
+      "predecessors": [
+        "C1"
+      ],
+      "dimensions": "Muro 16 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A1",
+      "module": "M1",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 45,
+      "duration": 35,
+      "wait": 0,
+      "predecessors": [
+        "B1"
+      ],
+      "dimensions": "Muro 16 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "L1",
+      "module": "M2",
+      "name": "Pega de ladrillo",
+      "kind": "ladrillo",
+      "demand": 55,
+      "duration": 38,
+      "wait": 50,
+      "predecessors": [
+        "C2"
+      ],
+      "dimensions": "Muro 14 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A2",
+      "module": "M2",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 38,
+      "duration": 28,
+      "wait": 0,
+      "predecessors": [
+        "L1"
+      ],
+      "dimensions": "Muro 14 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "B2",
+      "module": "M3",
+      "name": "Pega de block",
+      "kind": "block",
+      "demand": 80,
+      "duration": 55,
+      "wait": 20,
+      "predecessors": [
+        "C3"
+      ],
+      "dimensions": "Muro 20 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "L2",
+      "module": "M3",
+      "name": "Pega de ladrillo",
+      "kind": "ladrillo",
+      "demand": 48,
+      "duration": 36,
+      "wait": 0,
+      "predecessors": [
+        "B2"
+      ],
+      "dimensions": "Muro 12 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    }
+  ],
+  "ga": {
+    "population": 40,
+    "generations": 50,
+    "crossover": 0.85,
+    "mutation": 0.12,
+    "seed": 7,
+    "weights": {
+      "cost": 0.5,
+      "waste": 0.3,
+      "delay": 0.2
+    }
+  }
+}

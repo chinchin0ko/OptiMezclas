@@ -1,0 +1,91 @@
+\documentclass[letterpaper,12pt,oneside]{report}
+\usepackage[top=1in, left=1.25in, right=1.25in, bottom=1in]{geometry}
+\usepackage{UPChiapas_Estadia_Template}
+\usepackage{hyperref}
+\usepackage{longtable}
+\usepackage[OT1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-nodecimaldot,es-tabla]{babel}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{setspace}
+\usepackage{listings}
+\usepackage{tabularx}
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Comparto una plantilla para la PORTADA que us\'e en mi t\'esis
+% basada en el dise\~no gen\'erico que se usa en la Facultad de Ciencias
+% Para usarlo \'unicamente aseg\'urate de tener la l\'inea
+% \usepackage{bachelorstitlepageUNAM} y el archivo bachelorstitlepageUNAM.sty en el mismo directorio de trabajo.
+% y los campos (sin signo %) :
+%\author{Nombre del Alumno}
+%\title{T\'itulo de la tesis}
+%\faculty{Facultad}
+%\degree{Grado que obtienes}
+%\supervisor{ Tutor}
+%\cityandyear{Ciudad y anio}
+%\logouni{nombredelescudodelaunamsinespacios}
+%\logofac{NombreDeLaImagenDelEscudodeTuFacultadSinEspacios}
+% Para sugerencias y comentarios: DM en twitter.com/sglvgdor
+% Subir\'e mas adelante la plantilla para maestr\'ia
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\author{Camacho Gómez Juan Manuel \\ Matrícula 243704}
+\ingenieria{Ingeniería en Tecnologías de la Información e Innovación Digital}
+\title{\textbf{OptiMezclas}: Sistema de optimización de morteros y programación de actividades de albañilería por módulos constructivos mediante algoritmos genéticos y análisis de ruta crítica}
+\AsesorLaboral{No aplica}
+\AsesorAcademico{Dr. Carlos Alberto Díaz Hernández}
+\ciudadyfecha{Suchiapa, Chiapas, septiembre - diciembre de 2026.}
+\logouni{logo}
+\logofac{logo}
+
+
+\graphicspath{{./figs/}}
+
+%\usepackage[round]{natbib}
+
+\begin{document}
+\maketitle
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+\lstset{style=mystyle}
+\renewcommand{\lstlistlistingname}{Índice de bloques de código}
+
+\input{0A_Resumen}
+\input{0B_Abstract}
+
+\tableofcontents
+\listoffigures
+\lstlistoflistings
+\listoftables
+
+
+\input{1_Introduccion}\clearpage
+\input{2_Conclusiones}\clearpage
+\input{3_Anexos}\clearpage
+
+\bibliographystyle{plain}
+\bibliography{referencias.bib}
+\end{document}

@@ -1,0 +1,310 @@
+{
+  "name": "Casa Loma · una mezcladora",
+  "description": "Cuatro módulos, diez actividades y 430 L. Todo pasa por una sola mezcladora.",
+  "target": 300,
+  "reuse": true,
+  "transfer": 2,
+  "crews": 0,
+  "modules": [
+    {
+      "id": "M1",
+      "name": "Planta baja · norte",
+      "deadline": null
+    },
+    {
+      "id": "M2",
+      "name": "Planta baja · sur",
+      "deadline": null
+    },
+    {
+      "id": "M3",
+      "name": "Nivel 1 · norte",
+      "deadline": null
+    },
+    {
+      "id": "M4",
+      "name": "Nivel 1 · sur",
+      "deadline": null
+    }
+  ],
+  "mixer": {
+    "min": 20,
+    "max": 100,
+    "step": 10,
+    "count": 1,
+    "start": 0,
+    "end": 1440,
+    "delay": 5
+  },
+  "materials": [
+    {
+      "id": "cemento",
+      "unit": "kg",
+      "price": 4.8,
+      "stock": 220
+    },
+    {
+      "id": "arena",
+      "unit": "kg",
+      "price": 0.35,
+      "stock": 1000
+    },
+    {
+      "id": "agua",
+      "unit": "L",
+      "price": 0.03,
+      "stock": 200
+    }
+  ],
+  "recipes": [
+    {
+      "id": "MA-1",
+      "name": "Multiuso estándar",
+      "type": "M-A",
+      "allowed": [
+        "block",
+        "ladrillo",
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.24,
+        "arena": 1.45,
+        "agua": 0.22
+      },
+      "prep": 8,
+      "application": 1,
+      "wait": 1,
+      "life": 100,
+      "operation": 12
+    },
+    {
+      "id": "MA-2",
+      "name": "Multiuso rápida",
+      "type": "M-A",
+      "allowed": [
+        "block",
+        "ladrillo",
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.28,
+        "arena": 1.38,
+        "agua": 0.24
+      },
+      "prep": 6,
+      "application": 0.85,
+      "wait": 0.8,
+      "life": 80,
+      "operation": 15
+    },
+    {
+      "id": "MB-1",
+      "name": "Mampostería económica",
+      "type": "M-B",
+      "allowed": [
+        "block",
+        "ladrillo"
+      ],
+      "ingredients": {
+        "cemento": 0.2,
+        "arena": 1.5,
+        "agua": 0.22
+      },
+      "prep": 10,
+      "application": 1.12,
+      "wait": 1.15,
+      "life": 90,
+      "operation": 10
+    },
+    {
+      "id": "MC-1",
+      "name": "Acabado estándar",
+      "type": "M-C",
+      "allowed": [
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.18,
+        "arena": 1.35,
+        "agua": 0.25
+      },
+      "prep": 7,
+      "application": 0.95,
+      "wait": 1,
+      "life": 75,
+      "operation": 11
+    }
+  ],
+  "activities": [
+    {
+      "id": "C1",
+      "module": "M1",
+      "name": "Soporte habilitado 1",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 35,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C2",
+      "module": "M2",
+      "name": "Soporte habilitado 2",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 42,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C3",
+      "module": "M3",
+      "name": "Soporte habilitado 3",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 28,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C4",
+      "module": "M4",
+      "name": "Soporte habilitado 4",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 48,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "B1",
+      "module": "M1",
+      "name": "Pega de block",
+      "kind": "block",
+      "demand": 72,
+      "duration": 46,
+      "wait": 45,
+      "predecessors": [
+        "C1"
+      ],
+      "dimensions": "Muro 18 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A1",
+      "module": "M1",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 49,
+      "duration": 38,
+      "wait": 0,
+      "predecessors": [
+        "B1"
+      ],
+      "dimensions": "Muro 18 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "L1",
+      "module": "M2",
+      "name": "Pega de ladrillo",
+      "kind": "ladrillo",
+      "demand": 66,
+      "duration": 44,
+      "wait": 35,
+      "predecessors": [
+        "C2"
+      ],
+      "dimensions": "Muro 17 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A2",
+      "module": "M2",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 53,
+      "duration": 40,
+      "wait": 0,
+      "predecessors": [
+        "L1"
+      ],
+      "dimensions": "Muro 17 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "B2",
+      "module": "M3",
+      "name": "Pega de block",
+      "kind": "block",
+      "demand": 78,
+      "duration": 50,
+      "wait": 20,
+      "predecessors": [
+        "C3"
+      ],
+      "dimensions": "Muro 20 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "L2",
+      "module": "M4",
+      "name": "Pega de ladrillo",
+      "kind": "ladrillo",
+      "demand": 74,
+      "duration": 48,
+      "wait": 55,
+      "predecessors": [
+        "C4"
+      ],
+      "dimensions": "Muro 19 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A3",
+      "module": "M4",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 38,
+      "duration": 30,
+      "wait": 0,
+      "predecessors": [
+        "L2"
+      ],
+      "dimensions": "Muro 19 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    }
+  ],
+  "ga": {
+    "population": 40,
+    "generations": 50,
+    "crossover": 0.85,
+    "mutation": 0.12,
+    "seed": 237,
+    "weights": {
+      "cost": 0.5,
+      "waste": 0.3,
+      "delay": 0.2
+    }
+  },
+  "calendar_start": "2026-12-06T14:00:00Z"
+}

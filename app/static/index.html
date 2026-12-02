@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#173e35"><title>OptiMezclas · Planeación inteligente</title><link rel="stylesheet" href="/styles.css"><script defer src="/app.js"></script></head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="#inicio"><span class="brandmark">O<span></span></span><span>OptiMezclas<small>PLANEACIÓN INTELIGENTE</small></span></a>
+  <div class="workspace-label">ESPACIO DE TRABAJO</div>
+  <nav aria-label="Navegación principal">
+    <a href="#inicio" data-nav="inicio"><span>◈</span> Vista general</a>
+    <a href="#escenario" data-nav="escenario"><span>▦</span> Edificio y actividades</a>
+    <a href="#catalogo" data-nav="catalogo"><span>▤</span> Catálogo de mezclas</a>
+    <a href="#optimizar" data-nav="optimizar"><span>◎</span> Optimización</a>
+    <a href="#comparar" data-nav="comparar"><span>⇄</span> Comparar escenarios</a>
+    <a href="#historial" data-nav="historial"><span>◷</span> Experimentos</a>
+  </nav>
+  <div class="sidebar-note"><span class="tiny-icon">⌘</span><strong>De los datos al plan.</strong><p>Menos desperdicio.<br>Mejor coordinación.</p><span class="pill dark">Simulador académico</span></div>
+  <div class="local-status"><span></span> Entorno local <small>v1.0</small></div>
+</aside>
+<div class="shell">
+<header class="topbar"><div class="breadcrumb">Proyectos <span>/</span> <strong id="breadcrumb">Vista general</strong></div><div class="top-actions"><span class="local-chip">Guardado en tu equipo</span><button class="btn small help-button" data-action="help" aria-label="Guía rápida">? Guía rápida</button><div class="avatar">OM</div></div></header>
+<main id="main" tabindex="-1"><div class="loading">Cargando tu espacio de trabajo…</div></main>
+<footer>OptiMezclas <span>Optimización de morteros por módulos constructivos</span><span>Datos de ejemplo simulados</span></footer>
+</div>
+<div id="toast" role="status" aria-live="polite" data-action="close-toast"></div>
+<dialog id="modal"><div id="modal-content"></div></dialog>
+<input type="file" id="import-file" accept="application/json,.json" hidden>
+</body></html>

@@ -1,0 +1,3 @@
+# Solo para Vercel: el driver de Postgres. En local la app sigue siendo
+# solo stdlib (SQLite) y no necesita instalar nada.
+psycopg[binary]==3.2.4

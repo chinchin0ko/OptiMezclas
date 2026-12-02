@@ -1,0 +1,23 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+(async()=>{const browser=await chromium.launch();const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());try{
+await page.goto(process.env.OPTIMEZCLAS_URL||'http://localhost:8081');await page.waitForFunction(()=>state.scenario);
+await page.evaluate(async()=>{state.scenario=await api('/default');state.sid=null;state.scenario.calendar_start=new Date('2026-12-01T08:00').toISOString();location.hash='escenario';state.scenarioTab='actividades';render();});
+await page.evaluate(()=>edit('activity',0));
+await page.locator('#unit-duration').selectOption('h');await page.locator('#unit-duration').selectOption('min');assert.equal(await page.locator('#edit-duration').inputValue(),'35');
+await page.locator('#unit-duration').selectOption('h');await page.locator('#edit-duration').fill('1.5');await page.locator('#unit-wait').selectOption('day');await page.locator('#edit-wait').fill('0.5');
+assert.equal(await page.locator('#edit-calendar-start').count(),0);await page.locator('#edit-deadline').fill('2026-12-02T08:00');
+assert.equal(await page.locator('#edit-duration').getAttribute('placeholder'),'Duración en h');
+await page.locator('[data-action=save-record]').click();await page.locator('dialog').waitFor({state:'hidden'});
+assert.deepEqual(await page.evaluate(()=>{const a=state.scenario.activities[0];return [a.duration,a.wait,a.deadline]}),[90,720,1440]);
+await page.evaluate(()=>edit('activity',0));assert.equal(await page.locator('#edit-deadline').inputValue(),'2026-12-02T08:00');await page.locator('[data-action=save-record]').click();await page.locator('dialog').waitFor({state:'hidden'});
+await page.evaluate(()=>editOrder(0));assert.equal(await page.locator('#edit-duration').count(),0);await page.locator('[name=predecessors][value=C2]').check();assert.ok((await page.locator('#order-preview').textContent()).includes('Etapa 2 · C1'));await page.locator('[data-action=save-order]').click();await page.locator('dialog').waitFor({state:'hidden'});
+assert.deepEqual(await page.evaluate(()=>state.scenario.activities[0].predecessors),['C2']);
+await page.evaluate(()=>editOrder(1));await page.locator('[name=predecessors][value=C1]').check();assert.equal(await page.locator('.order-error').count(),1);await page.locator('[data-action=save-order]').click();await page.waitForFunction(()=>document.querySelector('#modal-error').textContent.length>0);assert.deepEqual(await page.evaluate(()=>state.scenario.activities[1].predecessors),[]);
+await page.locator('[data-action=close]').first().click();await page.evaluate(()=>save());await page.reload();await page.waitForFunction(()=>state.scenario?.calendar_start);assert.equal(await page.evaluate(()=>state.scenario.activities[0].deadline),1440);
+await page.evaluate(()=>edit('activity',-1));assert.equal(await page.locator('#edit-duration').inputValue(),'');await page.locator('#edit-kind').selectOption('aplanado');assert.ok((await page.locator('#hint-duration').textContent()).includes('Aplanado'));await page.locator('#unit-duration').selectOption('day');assert.equal(await page.locator('#edit-duration').inputValue(),'');assert.equal(await page.locator('#edit-duration').getAttribute('placeholder'),'Duración en días');
+await page.screenshot({path:'.test-output/modal-compacto.png'});
+await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.querySelector('dialog').scrollWidth<=document.querySelector('dialog').clientWidth+1));await page.screenshot({path:'.test-output/modal-compacto-movil.png'});
+await page.locator('[data-action=close]').first().click();await page.evaluate(()=>{delete state.scenario.calendar_start;state.scenario.activities[0].deadline=150;edit('activity',0)});assert.equal(await page.locator('#edit-deadline').isDisabled(),true);await page.locator('[data-action=save-record]').click();await page.locator('dialog').waitFor({state:'hidden'});assert.equal(await page.evaluate(()=>state.scenario.activities[0].deadline),150);
+assert.deepEqual(errors,[]);console.log('Unidades, fechas, persistencia, orden y rechazo de ciclos: OK');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1)});

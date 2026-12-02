@@ -1,0 +1,343 @@
+{
+  "name": "Torre Mirador · contra reloj",
+  "description": "Cinco módulos, doce actividades y 520 L. Objetivo apretado: lo barato llega tarde.",
+  "target": 240,
+  "reuse": true,
+  "transfer": 2,
+  "crews": 2,
+  "modules": [
+    {
+      "id": "M1",
+      "name": "Torre A · planta baja",
+      "deadline": 200
+    },
+    {
+      "id": "M2",
+      "name": "Torre A · nivel 1",
+      "deadline": null
+    },
+    {
+      "id": "M3",
+      "name": "Torre B · planta baja",
+      "deadline": null
+    },
+    {
+      "id": "M4",
+      "name": "Torre B · nivel 1",
+      "deadline": null
+    },
+    {
+      "id": "M5",
+      "name": "Azotea · servicios",
+      "deadline": null
+    }
+  ],
+  "mixer": {
+    "min": 20,
+    "max": 100,
+    "step": 10,
+    "count": 2,
+    "start": 0,
+    "end": 1440,
+    "delay": 5
+  },
+  "materials": [
+    {
+      "id": "cemento",
+      "unit": "kg",
+      "price": 4.9,
+      "stock": 240
+    },
+    {
+      "id": "arena",
+      "unit": "kg",
+      "price": 0.34,
+      "stock": 1100
+    },
+    {
+      "id": "agua",
+      "unit": "L",
+      "price": 0.03,
+      "stock": 220
+    }
+  ],
+  "recipes": [
+    {
+      "id": "MA-1",
+      "name": "Multiuso estándar",
+      "type": "M-A",
+      "allowed": [
+        "block",
+        "ladrillo",
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.24,
+        "arena": 1.45,
+        "agua": 0.22
+      },
+      "prep": 8,
+      "application": 1,
+      "wait": 1,
+      "life": 100,
+      "operation": 12
+    },
+    {
+      "id": "MA-2",
+      "name": "Multiuso rápida",
+      "type": "M-A",
+      "allowed": [
+        "block",
+        "ladrillo",
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.28,
+        "arena": 1.38,
+        "agua": 0.24
+      },
+      "prep": 6,
+      "application": 0.85,
+      "wait": 0.8,
+      "life": 80,
+      "operation": 15
+    },
+    {
+      "id": "MB-1",
+      "name": "Mampostería económica",
+      "type": "M-B",
+      "allowed": [
+        "block",
+        "ladrillo"
+      ],
+      "ingredients": {
+        "cemento": 0.2,
+        "arena": 1.5,
+        "agua": 0.22
+      },
+      "prep": 10,
+      "application": 1.12,
+      "wait": 1.15,
+      "life": 90,
+      "operation": 10
+    },
+    {
+      "id": "MC-1",
+      "name": "Acabado estándar",
+      "type": "M-C",
+      "allowed": [
+        "aplanado"
+      ],
+      "ingredients": {
+        "cemento": 0.18,
+        "arena": 1.35,
+        "agua": 0.25
+      },
+      "prep": 7,
+      "application": 0.95,
+      "wait": 1,
+      "life": 75,
+      "operation": 11
+    }
+  ],
+  "activities": [
+    {
+      "id": "C1",
+      "module": "M1",
+      "name": "Soporte habilitado 1",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 40,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C2",
+      "module": "M2",
+      "name": "Soporte habilitado 2",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 35,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C3",
+      "module": "M3",
+      "name": "Soporte habilitado 3",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 45,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C4",
+      "module": "M4",
+      "name": "Soporte habilitado 4",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 30,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "C5",
+      "module": "M5",
+      "name": "Soporte habilitado 5",
+      "kind": "soporte",
+      "demand": 0,
+      "duration": 50,
+      "wait": 10,
+      "predecessors": [],
+      "dimensions": "Dato externo",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "B1",
+      "module": "M1",
+      "name": "Pega de block",
+      "kind": "block",
+      "demand": 75,
+      "duration": 48,
+      "wait": 60,
+      "predecessors": [
+        "C1"
+      ],
+      "dimensions": "Muro 19 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A1",
+      "module": "M1",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 55,
+      "duration": 42,
+      "wait": 0,
+      "predecessors": [
+        "B1"
+      ],
+      "dimensions": "Muro 19 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "L1",
+      "module": "M2",
+      "name": "Pega de ladrillo",
+      "kind": "ladrillo",
+      "demand": 68,
+      "duration": 45,
+      "wait": 45,
+      "predecessors": [
+        "C2"
+      ],
+      "dimensions": "Muro 17 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A2",
+      "module": "M2",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 48,
+      "duration": 38,
+      "wait": 0,
+      "predecessors": [
+        "L1"
+      ],
+      "dimensions": "Muro 17 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "B2",
+      "module": "M3",
+      "name": "Pega de block",
+      "kind": "block",
+      "demand": 82,
+      "duration": 52,
+      "wait": 30,
+      "predecessors": [
+        "C3"
+      ],
+      "dimensions": "Muro 21 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "L2",
+      "module": "M4",
+      "name": "Pega de ladrillo",
+      "kind": "ladrillo",
+      "demand": 71,
+      "duration": 46,
+      "wait": 50,
+      "predecessors": [
+        "C4"
+      ],
+      "dimensions": "Muro 18 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "A3",
+      "module": "M4",
+      "name": "Aplanado",
+      "kind": "aplanado",
+      "demand": 52,
+      "duration": 40,
+      "wait": 0,
+      "predecessors": [
+        "L2"
+      ],
+      "dimensions": "Muro 18 m² · 2 cm",
+      "status": "pendiente",
+      "deadline": null
+    },
+    {
+      "id": "B3",
+      "module": "M5",
+      "name": "Pega de block",
+      "kind": "block",
+      "demand": 69,
+      "duration": 44,
+      "wait": 20,
+      "predecessors": [
+        "C5"
+      ],
+      "dimensions": "Muro 17 m² · junta 1 cm",
+      "status": "pendiente",
+      "deadline": null
+    }
+  ],
+  "ga": {
+    "population": 40,
+    "generations": 50,
+    "crossover": 0.85,
+    "mutation": 0.12,
+    "seed": 311,
+    "weights": {
+      "cost": 0.3,
+      "waste": 0.2,
+      "delay": 0.5
+    }
+  },
+  "calendar_start": "2026-12-04T14:00:00Z"
+}

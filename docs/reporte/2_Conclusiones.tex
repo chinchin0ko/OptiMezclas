@@ -1,0 +1,22 @@
+\chapter{Conclusiones y recomendaciones}
+
+\section{Conclusiones}
+El sistema \emph{OptiMezclas} cumple lo que pide la propuesta: modela un edificio por módulos, consulta un catálogo de recetas autorizadas, optimiza con un algoritmo genético y entrega los tres mejores planes factibles y distintos, con su costo, desperdicio, retraso, ruta crítica y cronograma. Los tres escenarios documentados muestran que el sistema no solo encuentra planes buenos, sino que mide cuánto cuesta cada decisión: en el caso base, ahorrar \$6.24 cuesta 4.8 min de retraso; en Torre Mirador, pagar \$47.06 más reduce el retraso en 12.3 min; en Bodega Norte, el plan más barato y el plan que llega a tiempo difieren en \$14.97 y 7 min.
+
+¿Qué se aprendió una vez realizado el proyecto? Tres lecciones. Primera: \textbf{el conflicto real es costo contra tiempo}. Costo y desperdicio están alineados (producir menos sobrante también cuesta menos material), así que los planes de un experimento casi nunca difieren en desperdicio; las diferencias aparecen cuando el objetivo aprieta y el peso de retraso hace que pagar por recetas rápidas compense. Segunda: \textbf{los recursos mandan más que las precedencias}. En el caso base, la única mezcladora alarga la obra 34.8 min sobre el CPM básico; en Torre Mirador, 132.4 min. La ruta crítica sin recursos es solo la mitad de la historia. Tercera: \textbf{el diseño del caso importa más que la semilla}. Con cemento demasiado justo, todos los planes salen idénticos porque solo queda una mezcla posible; la variedad aparece cuando el inventario alcanza para dos mezclas pero no para la más cara.
+
+¿Qué cosas se realizarían diferente si se tuviera que repetir el proyecto y por qué? Primero, \textbf{las fechas límite por módulo entrarían en la aptitud}: hoy cada actividad calcula su tardanza pero la fórmula solo usa el retraso del edificio completo, así que un plan puede retrasar un módulo sin pagar nada por ello. Segundo, \textbf{la gráfica de evolución registraría las tres variables por generación}, no solo la aptitud: hoy la evolución de las variables se ve solo en los valores finales de los tres planes. Tercero, \textbf{los pesos se elegirían por escenario antes de optimizar}: con los pesos por defecto el costo domina tanto (0.33 de 0.34) que el desperdicio y el retraso casi no pesan, y eso se descubrió tarde, al analizar por qué los planes empataban.
+
+Una vez observado el resultado del proyecto, ¿qué nuevos proyectos se podrían emprender? Un optimizador de \textbf{concreto de cimentación} (que aquí solo se modela como dependencia) con sus propias normas y resistencias; un planificador de \textbf{varios edificios en paralelo} que comparta cuadrillas y mezcladoras entre obras; un sistema que lea \textbf{precios reales de materiales} y recalcule los planes cuando cambian; y una \textbf{app móvil} para que el encargado de obra vea el plan de tandas del día y marque actividades terminadas.
+
+\section{Recomendaciones}
+Recomendaciones sobre el desarrollo realizado.
+
+\begin{itemize}
+    \item \textbf{Refinar la aptitud:} incluir la tardanza por módulo y por actividad en la fórmula, y registrar la evolución de cada variable por generación para documentarla en el reporte.
+    \item \textbf{Refinar el decodificador:} permitir que una tanda se prepare en dos mezcladoras a la vez cuando el escenario tenga varias, y modelar el tiempo de traslado de sobrantes por distancia entre módulos, no solo como un valor fijo.
+    \item \textbf{Integrar precios reales:} conectar el catálogo de materiales con una fuente de precios actualizable, para que los planes reflejen el mercado y no solo precios simulados.
+    \item \textbf{Integrar un exportador de reportes:} generar el reporte de cada experimento en PDF desde la propia aplicación (tablas de planes, Gantt y gráfica de evolución), en lugar de capturarlo a mano.
+    \item \textbf{Ampliar la validación:} agregar un modo de verificación independiente del cronograma dentro de la aplicación, como el que se documenta en el Anexo C, para que cada plan entregado muestre sus comprobaciones.
+    \item \textbf{Accesibilidad y usabilidad:} navegación por teclado, re-render parcial en lugar de re-render completo, y avisos de guardado consistentes, que son los puntos pendientes de la revisión de interfaz.
+\end{itemize}

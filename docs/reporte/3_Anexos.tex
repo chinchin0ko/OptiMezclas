@@ -1,0 +1,47 @@
+\chapter{Anexos}
+\section{Catálogo de recetas detallado}
+La Tabla~\ref{TBL_AnexoRecetas} detalla el catálogo completo con su costo por litro a los precios del caso base (cemento \$4.80/kg, arena \$0.35/kg, agua \$0.03/L). El costo por litro con operación supone una tanda mínima de 20 L. Los datos son parámetros simulados para pruebas académicas; las especificaciones reales de mortero para mampostería se rigen por normas como la ASTM C270 \cite{astmC270}, y la distinción entre mortero de pega y concreto de cimentación sigue la guía de la CMHA \cite{cmhaTek}.
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|c|c|c|c|c|}
+        \hline
+        \textbf{Receta} & \textbf{Cem.} & \textbf{Arena} & \textbf{Agua} & \textbf{Material} & \textbf{Oper.} & \textbf{Total} \\
+        \hline
+        MA-1 Multiuso estándar & 0.24 & 1.45 & 0.22 & \$1.67/L & \$12 & \$2.27/L \\
+        \hline
+        MA-2 Multiuso rápida & 0.28 & 1.38 & 0.24 & \$1.83/L & \$15 & \$2.58/L \\
+        \hline
+        MB-1 Económica & 0.20 & 1.50 & 0.22 & \$1.49/L & \$10 & \$1.99/L \\
+        \hline
+        MC-1 Acabado estándar & 0.18 & 1.35 & 0.25 & \$1.34/L & \$11 & \$1.89/L \\
+        \hline
+    \end{tabular}
+    \caption{Catálogo detallado: ingredientes por litro, costo de material por litro, costo de operación por tanda y costo total por litro en tanda mínima.}
+    \label{TBL_AnexoRecetas}
+\end{table}
+
+\section{Otros casos evaluados}
+Además de los tres escenarios del capítulo de Resultados, la aplicación incluye tres casos más, diseñados para generar diferencias reales entre sus planes. La Tabla~\ref{TBL_AnexoCasos} resume sus mejores planes (Plan 1).
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|c|c|c|c|c|}
+        \hline
+        \textbf{Caso} & \textbf{Dem.} & \textbf{Obj.} & \textbf{Costo} & \textbf{Desp.} & \textbf{Term.} & \textbf{Retraso} \\
+        \hline
+        Casa Loma & 430 L & 300 min & \$719.00 & 0 L & 304.2 min & 4.2 min \\
+        \hline
+        Edificio Coral & 400 L & 250 min & \$731.76 & 30 L & 249.6 min & 0 min \\
+        \hline
+        Nave Industrial & 383 L & 195 min & \$760.91 & 27 L & 195.3 min & 0.3 min \\
+        \hline
+    \end{tabular}
+    \caption{Otros casos evaluados (mejor plan de cada uno).}
+    \label{TBL_AnexoCasos}
+\end{table}
+
+\textbf{Casa Loma} (4 módulos, 10 actividades, 430 L, una mezcladora, objetivo 300 min, semilla 237, pesos 0.5/0.3/0.2): su Plan 1 desperdicia \textbf{0 L} --- el reuso cubre toda la demanda --- pero termina 4.2 min tarde; el Plan 2 paga \$7.13 más y termina 23 min antes, sin retraso. \textbf{Edificio Coral} (4 módulos, 11 actividades, 400 L, dos mezcladoras, dos cuadrillas, reuso desactivado, objetivo 250 min, semilla 451, pesos 0.3/0.2/0.5): su Plan 3 usa una tanda extra y paga \$10 más para terminar 4.5 min antes que el Plan 1. \textbf{Nave Industrial} (4 módulos, 10 actividades, 383 L, dos mezcladoras, dos cuadrillas, reuso desactivado, objetivo 195 min, semilla 67, pesos 0.3/0.4/0.3): su Plan 1 es el más caro (\$760.91) pero el único que casi cumple el objetivo (0.3 min de retraso), mientras el Plan 2 ahorra \$16.07 y se retrasa 6 min.
+
+\section{Verificación independiente del cronograma}
+Antes de documentar los resultados se verificó el cronograma del Plan 1 del caso base con un programa independiente, distinto del auditor interno de la aplicación. El programa leyó el escenario guardado y el plan entregado (desde la API, en formato JSON), y recomprobó: precedencias y esperas, duraciones por fórmula según la receta usada, demanda completa de cada actividad, capacidad de tanda y solapamiento de mezcladora, solapamiento de cuadrillas, traslado y vencimiento en la reutilización de sobrantes, compatibilidad receta--actividad, inventario consumido y las métricas reportadas (costo, desperdicio, retraso y terminación de 218.9 min). El resultado fue \textbf{0 fallos}. La verificación cubre que el plan sea correcto frente al escenario guardado; no verifica que los datos capturados correspondan a una obra real, lo cual es responsabilidad de quien define el escenario.

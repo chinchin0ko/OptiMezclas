@@ -1,0 +1,739 @@
+\chapter{OptiMezclas: Sistema de optimización de morteros}
+\section{Introducción}
+El proyecto \emph{``Sistema de optimización de morteros y programación de actividades de albañilería por módulos constructivos mediante algoritmos genéticos y análisis de ruta crítica''} o \emph{OptiMezclas} fue desarrollado como requisito para evidenciar las competencias adquiridas sobre los Algoritmos Genéticos en el marco de la asignatura Fundamentos de Inteligencia Artificial de Ingeniería en Tecnologías de la Información e Innovación Digital de la Universidad Politécnica de Chiapas.
+
+\emph{OptiMezclas} resuelve una problemática real a través del uso del enfoque de algoritmos evolutivos, para resolver problemas no triviales de optimización, siguiendo la formulación clásica de los algoritmos genéticos \cite{holland1975, goldberg1989, mitchell1998}: decidir qué mortero preparar, en qué cantidad, en qué momento y para qué actividad, de modo que un edificio dividido en módulos se construya con el menor costo, el menor desperdicio y el menor retraso posibles, respetando las reglas de la obra.
+
+\section{Planteamiento del problema}
+\subsection{Contexto}
+En una obra de albañilería, los trabajos no se ejecutan de manera aislada. Un edificio se organiza en \textbf{módulos constructivos} (por ejemplo, áreas, niveles o conjuntos de muros), y cada módulo contiene actividades relacionadas por un orden de ejecución. Antes de levantar un muro deben haberse completado los elementos de soporte previstos en el proyecto; antes de aplicar ciertos acabados pueden existir tiempos mínimos de espera o condiciones de avance que deben cumplirse.
+
+La preparación del mortero también requiere coordinación. Una misma mezcladora puede atender varios módulos, pero cada actividad demanda una cantidad, un tipo de mortero compatible y un momento de entrega. La selección del mortero modifica el costo, el tiempo de preparación, el tiempo de aplicación y los tiempos de espera antes de continuar con otras actividades, según las especificaciones definidas para el escenario.
+
+Si una tanda deja mortero fresco sin asignar, puede ser conveniente utilizarlo en otro trabajo compatible en vez de desecharlo y preparar una tanda nueva. Esa decisión puede elevar el costo unitario del mortero empleado en el segundo trabajo, pero disminuir el gasto total al evitar producción adicional. La compatibilidad y la ventana de uso deben verificarse: un mortero de mayor precio o resistencia no es automáticamente apropiado para cualquier aplicación.
+
+La Figura~\ref{FIG_CONTEXTO01} muestra la pantalla principal de la aplicación, donde se resume el edificio en evaluación: sus módulos, su demanda total de mortero, su fecha objetivo y el acceso a las secciones de trabajo (descripción del escenario, catálogo de recetas, optimización, comparación e historial).
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/fig-contexto.png}
+    \caption{Pantalla principal de OptiMezclas: resumen del edificio en evaluación y acceso a las secciones de trabajo.}
+    \label{FIG_CONTEXTO01}
+\end{figure}
+
+\subsection{Problemática}
+\label{PAR_Problemática}
+¿Cómo seleccionar los \textbf{tipos y dosificaciones permitidos de mortero} y programar las tandas de preparación para abastecer las actividades de un edificio dividido en módulos, \textbf{respetando las precedencias constructivas, las esperas entre intervenciones y la disponibilidad de una mezcladora}, a la vez que se aprovechan sobrantes compatibles y se minimizan el costo, el desperdicio y el retraso del proyecto?
+
+El sistema deberá evaluar los planes de preparación dentro de un cronograma de construcción. El retraso se medirá a partir de la fecha de finalización calculada considerando la \textbf{ruta crítica}, las restricciones de recursos y una fecha objetivo común para comparar alternativas. Sin una herramienta de este tipo, la decisión se toma por experiencia y reglas aproximadas: se prepara de más ``por si acaso'' (desperdicio), se elige la receta más barata aunque retrase la obra (retraso), o se prepara una tanda nueva pudiendo reusar un sobrante compatible (costo). Cada una de esas decisiones tiene un precio medible, y el sistema existe para medirlo.
+
+\section{Propuesta de Solución}
+Con base a la problemática enunciada en el apartado \ref{PAR_Problemática}, la propuesta de solución consiste en el diseño de un sistema basado en heurísticas, más específicamente, un algoritmo genético, acoplado a un planificador que construye cronogramas factibles y calcula la ruta crítica siguiendo la práctica estándar de programación de proyectos \cite{pmiScheduling}.
+
+Se considera que al utilizar configuraciones de \emph{tipo de mortero}, \emph{dosificación}, \emph{volumen por tanda}, \emph{asignación de sobrantes} y \emph{prioridad de actividades}, es posible lograr valores adecuados de \emph{costo}, \emph{desperdicio} y \emph{retraso} que optimizan de manera verificada el rendimiento del sistema. La aplicación se implementó en Python 3.13 usando solo la biblioteca estándar, con una base de datos SQLite de un solo archivo y una interfaz web sin frameworks, de modo que el sistema completo puede ejecutarse localmente.
+
+\subsection{Requerimientos y restricciones}
+Los requerimientos y restricciones del sistema se resumen a continuación.
+
+\begin{itemize}
+    \item \textbf{R1. Representar el edificio por módulos:} cada módulo reúne actividades con tipo, dimensiones, demanda de mortero, duración, predecesoras, espera mínima y fecha límite opcional.
+    \item \textbf{R2. Catálogo de morteros:} el sistema consulta tipos y dosificaciones previamente permitidas; no inventa proporciones ni predice propiedades físicas.
+    \item \textbf{R3. Tres planes por experimento:} el algoritmo presenta los tres mejores planes factibles y distintos, con costo, desperdicio, retraso y ruta crítica.
+    \item \textbf{R4. Cronograma y Gantt:} cada plan incluye su cronograma por edificio y módulo, con inicios, terminaciones, precedencias y esperas respetadas.
+    \item \textbf{R5. Reaprovechamiento:} los sobrantes compatibles pueden transferirse entre actividades dentro de su ventana de uso, y se contabilizan una sola vez.
+    \item \textbf{R6. Comparación de escenarios:} el sistema contrasta escenarios que difieren en una sola variable (reuso, inventario, esperas, mezcladoras u objetivo).
+    \item \textbf{R7. Verificación:} todo plan entregado pasa una auditoría independiente de 11 comprobaciones; un plan inválido no se entrega.
+    \item \textbf{R8. Reproducibilidad:} la semilla pseudoaleatoria se guarda con cada experimento; la misma semilla produce el mismo resultado.
+\end{itemize}
+
+Restricciones duras (ninguna solución puede violarlas para compensarlo con un mejor puntaje):
+
+\begin{itemize}
+    \item \textbf{C1. Precedencias:} una actividad no inicia hasta que sus predecesoras terminan y se cumple la espera mínima aplicable.
+    \item \textbf{C2. Compatibilidad:} una receta solo se usa en actividades para las que está autorizada.
+    \item \textbf{C3. Demanda completa:} toda la demanda de cada actividad pendiente debe quedar asignada.
+    \item \textbf{C4. Inventario:} el material consumido no puede exceder la existencia disponible.
+    \item \textbf{C5. Capacidad de mezclado:} cada tanda está entre 20 y 100 L, en incrementos de 10 L, dentro del horario de la mezcladora, y una mezcladora no prepara dos tandas a la vez.
+    \item \textbf{C6. Vida útil:} ningún mortero se aplica o reusa fuera de su ventana de uso.
+    \item \textbf{C7. Cuadrillas:} si el escenario limita las cuadrillas, dos actividades con mortero no pueden ocupar la misma cuadrilla al mismo tiempo.
+\end{itemize}
+
+\subsection{Análisis y Diseño}
+\subsubsection{Variables de Decisión}
+\label{PAR_VariablesDecision}
+Se identifican $n = 6$ variables de decisión, según se describen en la tabla \ref{TBL_VariablesDecision}. El cromosoma utiliza genes numéricos reales en $[0,1]$; cuando una elección es categórica, el gen se traduce mediante una regla documentada a una opción válida del catálogo.
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|X|X|X|}
+        \hline
+        \textbf{Identificador} & \textbf{Variable de Decisión} & \textbf{Descripción} & \textbf{Efecto}\\
+        \hline
+        $p[j]$ & Prioridad de la actividad $j$ & Gen real que ordena las actividades ya habilitadas por sus precedencias; no permite saltarse requisitos constructivos. & Cuando la prioridad es adecuada, las actividades críticas se atienden antes y la terminación mejora; en caso contrario, los recursos se ocupan en trabajos con holgura.\\
+        \hline
+        $m[k]$ & Tipo de mortero de la tanda $k$ & Gen real que selecciona una categoría permitida (M-A, M-B o M-C). & Afecta costo unitario, preparación, aplicación, ventana de uso y espera posterior.\\
+        \hline
+        $r[k]$ & Dosificación de la tanda $k$ & Gen real que selecciona una receta específica dentro del tipo elegido, siempre autorizada para las actividades que abastecerá. & Determina los ingredientes por litro, el costo de operación y los factores de aplicación y espera.\\
+        \hline
+        $q[k]$ & Volumen producido en la tanda $k$ (L) & Gen real que se traduce a 20--100 L en pasos de 10 L, limitado por la demanda pendiente. & Un volumen mayor reduce el número de tandas (menos costo de operación) pero puede generar sobrante.\\
+        \hline
+        $x[k,j]$ & Volumen fresco de la tanda $k$ asignado a la actividad $j$ (L) & Gen real de fracción (50--100 \% de la capacidad disponible) y reutilización de sobrantes compatibles antes de su vencimiento. & Reusar un sobrante evita una tanda nueva y reduce costo y desperdicio, si la compatibilidad y la ventana lo permiten.\\
+        \hline
+        $t[k]$ & Inicio de preparación de la tanda $k$ (min) & Gen real de retraso (0--100 \% del retardo de mezcladora) combinado con la elección de la mezcladora que se libera antes. & Preparar demasiado pronto ocupa la mezcladora; preparar tarde retrasa la aplicación.\\
+        \hline
+    \end{tabularx}
+    \caption{Variables de decisión}
+    \label{TBL_VariablesDecision}
+\end{table}
+
+\subsubsection{Solución o Individuo}
+Un individuo es un \textbf{plan completo}: un vector de genes reales que, al decodificarse, produce un cronograma factible con sus tandas, sus asignaciones y sus métricas. La Figura~\ref{FIG_INDIVIDUO} muestra su estructura: por cada actividad con mortero hay un gen de prioridad y, por cada hueco de tanda disponible, cinco genes (tipo, receta, tamaño, fracción y retraso). El número de huecos por actividad es $\lceil 2 \times demanda / tanda_{min} \rceil + 2$; las actividades de soporte y las terminadas no tienen huecos porque no usan mortero.
+
+\begin{figure}[h]
+    \centering
+    \shorthandoff{>}
+    \begin{tikzpicture}[font=\small,
+        gen/.style={draw, minimum height=0.9cm, minimum width=0.95cm, align=center},
+        prio/.style={draw, fill=gray!15, minimum height=0.9cm, minimum width=0.95cm, align=center}]
+        \node[prio] at (0,0) {$p[j]$};
+        \node[gen] at (1.07,0) {$m$};
+        \node[gen] at (2.14,0) {$r$};
+        \node[gen] at (3.21,0) {$q$};
+        \node[gen] at (4.28,0) {$x$};
+        \node[gen] at (5.35,0) {$t$};
+        \node at (6.45,0) {$\cdots$};
+        \node[gen] at (7.55,0) {$m$};
+        \node[gen] at (8.62,0) {$r$};
+        \node[gen] at (9.69,0) {$q$};
+        \node[gen] at (10.76,0) {$x$};
+        \node[gen] at (11.83,0) {$t$};
+        \node[font=\footnotesize] at (0,-0.75) {Prioridad};
+        \node[font=\footnotesize] at (3.21,-0.75) {Hueco de tanda 1};
+        \node[font=\footnotesize] at (9.69,-0.75) {Hueco de tanda 2};
+        \node[font=\footnotesize] at (0,0.75) {Actividad $j$};
+    \end{tikzpicture}
+    \shorthandon{>}
+    \caption{Estructura del cromosoma para una actividad con mortero: un gen de prioridad y cinco genes por hueco de tanda (tipo, receta, tamaño, fracción y retraso). El genoma completo concatena esta estructura para todas las actividades.}
+    \label{FIG_INDIVIDUO}
+\end{figure}
+
+La decodificación recorre las actividades en orden de prioridad, respetando precedencias: para cada actividad busca primero sobrantes compatibles de tandas ya preparadas y, si no hay, prepara una tanda nueva en la mezcladora libre antes, descontando materiales del inventario. Las fechas de inicio y terminación son \textbf{resultados calculados} a partir del cromosoma, las dependencias, las esperas y los recursos; no son variables libres. Si en algún paso el inventario no alcanza, la vida útil se vence o la mezcladora no tiene horario, el individuo es \textbf{inviable} y se descarta con aptitud infinita.
+
+\subsubsection{Variables a optimizar}
+\label{PAR_VariablesOptimizar}
+Con base a las variables de decisión mencionadas en el apartado \ref{PAR_VariablesDecision}, se definieron $m = 3$ variables a optimizar, según se describen en la tabla \ref{TBL_VariablesOptimizar}.
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|l|X|X|}
+        \hline
+        \textbf{Identificador} & \textbf{Variable a Optimizar} & \textbf{Descripción} & \textbf{Variables de decisión involucradas}\\
+        \hline
+        $Costo$ & Costo total del plan & Materiales efectivamente consumidos en las tandas más los costos de operación por tanda. Un sobrante reasignado no se vuelve a cobrar como compra nueva. & $m[k]$, $r[k]$, $q[k]$, $x[k,j]$ (qué receta, cuántas tandas y cuánto se reusa).\\
+        \hline
+        $Desperdicio$ & Desperdicio de mortero (L) & Volumen producido que no se asigna a una actividad compatible antes de agotar su ventana de uso. & $q[k]$, $x[k,j]$, $t[k]$ (tamaño de tanda, fracción asignada y momento de preparación).\\
+        \hline
+        $Retraso$ & Retraso de terminación (min) & Diferencia positiva entre la terminación calculada del edificio y la fecha objetivo, según el cronograma completo, su ruta crítica y las restricciones de recursos. & $p[j]$, $m[k]$, $r[k]$, $t[k]$ (orden, velocidad de receta y preparación).\\
+        \hline
+    \end{tabularx}
+    \caption{Variables a optimizar}
+    \label{TBL_VariablesOptimizar}
+\end{table}
+
+El costo se calcula a través de la ecuación \ref{EQ_VariableOptimizarCosto}, el desperdicio con la ecuación \ref{EQ_VariableOptimizarDesperdicio} y el retraso con la ecuación \ref{EQ_VariableOptimizarRetraso}.
+
+\begin{equation}
+    Costo(P) = \sum_{k} \sum_{mat} q[k] \cdot tasa_{r[k],mat} \cdot precio_{mat} + \sum_{k} operaci\acute{o}n_{r[k]}
+    \label{EQ_VariableOptimizarCosto}
+\end{equation}
+Donde $q[k]$ es el volumen producido en la tanda $k$, $tasa_{r[k],mat}$ es el consumo del material $mat$ por litro de la receta $r[k]$, $precio_{mat}$ es el precio unitario del material, y $operaci\acute{o}n_{r[k]}$ es el costo fijo de preparar una tanda con esa receta. El material se cobra por lo \textbf{producido}, no solo por lo aplicado: el sobrante también se paga.
+
+\begin{equation}
+    Desperdicio(P) = \sum_{k} sobrante[k]
+    \label{EQ_VariableOptimizarDesperdicio}
+\end{equation}
+Donde $sobrante[k]$ es el volumen que queda en la tanda $k$ al final del plan, después de todas las asignaciones y reasignaciones.
+
+\begin{equation}
+    Retraso(P) = \max(0, T_{fin}(P) - T_{objetivo})
+    \label{EQ_VariableOptimizarRetraso}
+\end{equation}
+Donde $T_{fin}(P)$ es el momento calculado de terminación del edificio y $T_{objetivo}$ es la fecha objetivo común para comparar planes de un mismo escenario. Terminar antes no da puntos extra: el retraso es $0$, no negativo. La terminación se usa como criterio de desempate (apartado \ref{PAR_FuncionAptitud}).
+
+Se busca que el $Costo$ sea \textbf{minimizado}, el $Desperdicio$ sea \textbf{minimizado} y el $Retraso$ sea \textbf{minimizado}. Como indicadores complementarios (sin sustituir los tres objetivos) se reportan la duración total, la ruta crítica y las actividades con holgura cero, los litros reaprovechados, el número de tandas y la ocupación de mezcladora.
+
+\subsubsection{Objetivos de Optimización}
+Como resumen de las variables de optimización, mencionadas en el apartado \ref{PAR_VariablesOptimizar}, se presenta la tabla \ref{TBL_ObjetivosOptimizacion}.
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|c|c|X|X|}
+        \hline
+        \textbf{Identificador} & \textbf{Fórmula} & \textbf{Objetivo de Optimización} & \textbf{Valores}\\
+        \hline
+        $Costo$ & Ec. \ref{EQ_VariableOptimizarCosto} & Minimizar & $Costo \geq 0$\\
+        \hline
+        $Desperdicio$ & Ec. \ref{EQ_VariableOptimizarDesperdicio} & Minimizar & $0 \leq Desperdicio \leq Demanda$\\
+        \hline
+        $Retraso$ & Ec. \ref{EQ_VariableOptimizarRetraso} & Minimizar & $Retraso \geq 0$\\
+        \hline
+    \end{tabularx}
+    \caption{Variables y objetivos de optimización.}
+    \label{TBL_ObjetivosOptimizacion}
+\end{table}
+
+\subsection{Base de conocimientos}
+El sistema diseñado usa una base de conocimiento que se utiliza para definir escenarios, aplicar las reglas de los procesos y encontrar el valor de las variables de optimización. Sus componentes son:
+
+\begin{itemize}
+    \item \textbf{Catálogo de módulos y actividades}: identificadores, tipo de trabajo, dimensiones, demandas, predecesoras, duraciones de referencia y estados de avance.
+    \item \textbf{Red de precedencias}: relaciones entre actividades y tiempos mínimos de espera entre intervenciones. La secuencia típica por módulo es: soporte habilitado $\rightarrow$ pega de block o ladrillo $\rightarrow$ espera mínima $\rightarrow$ aplanado.
+    \item \textbf{Catálogo de tipos de mortero y dosificaciones autorizadas}: la Tabla~\ref{TBL_Recetas} muestra las cuatro recetas del catálogo. Los tiempos de espera y rendimiento son parámetros simulados para pruebas académicas y no deben interpretarse como recomendaciones constructivas sin respaldo de especificaciones reales, como las de la norma ASTM C270 para mortero de mampostería \cite{astmC270}.
+    \item \textbf{Matriz de compatibilidad}: la Tabla~\ref{TBL_Compatibilidad} indica qué receta puede emplearse en cada tipo de trabajo. La sustitución solo es válida cuando el catálogo técnico la aprueba; un mortero más caro o más resistente no es automáticamente un sustituto universal.
+    \item \textbf{Costos e inventarios}: precios de cemento, arena y agua, y existencias disponibles por escenario.
+    \item \textbf{Recursos de producción}: capacidad mínima y máxima por tanda (20--100 L, pasos de 10 L), horario de la mezcladora, tiempo de ocupación y número de cuadrillas.
+    \item \textbf{Reglas de costos, desperdicio, calendario y ruta crítica}: fórmulas reproducibles para evaluar un plan (apartado \ref{PAR_FuncionAptitud}).
+\end{itemize}
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|X|l|c|c|c|c|c|c|c|}
+        \hline
+        \textbf{Receta} & \textbf{Tipo} & \textbf{Cem.} & \textbf{Arena} & \textbf{Agua} & \textbf{Prep.} & \textbf{Aplic.} & \textbf{Vida} & \textbf{Oper.} \\
+        \hline
+        MA-1 Multiuso estándar & M-A & 0.24 & 1.45 & 0.22 & 8 min & 1.00 & 100 min & \$12 \\
+        \hline
+        MA-2 Multiuso rápida & M-A & 0.28 & 1.38 & 0.24 & 6 min & 0.85 & 80 min & \$15 \\
+        \hline
+        MB-1 Económica & M-B & 0.20 & 1.50 & 0.22 & 10 min & 1.12 & 90 min & \$10 \\
+        \hline
+        MC-1 Acabado estándar & M-C & 0.18 & 1.35 & 0.25 & 7 min & 0.95 & 75 min & \$11 \\
+        \hline
+    \end{tabularx}
+    \caption{Catálogo de recetas. Ingredientes en kg (cemento, arena) o L (agua) por litro producido; preparación en minutos por tanda; aplicación y espera como factores que multiplican la duración y la espera base; vida útil en minutos; operación en \$ por tanda.}
+    \label{TBL_Recetas}
+\end{table}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|c|c|}
+        \hline
+        \textbf{Receta} & \textbf{Pega de block} & \textbf{Pega de ladrillo} & \textbf{Aplanado} \\
+        \hline
+        MA-1 Multiuso estándar & Sí & Sí & Sí \\
+        \hline
+        MA-2 Multiuso rápida & Sí & Sí & Sí \\
+        \hline
+        MB-1 Económica & Sí & Sí & No \\
+        \hline
+        MC-1 Acabado estándar & No & No & Sí \\
+        \hline
+    \end{tabular}
+    \caption{Matriz de compatibilidad receta--actividad.}
+    \label{TBL_Compatibilidad}
+\end{table}
+
+La tensión entre recetas es el corazón del problema: \textbf{MA-2 es la más rápida pero la más cara por litro; MB-1 es la más barata pero la más lenta; MC-1 es la más ahorradora de cemento}. Ninguna domina a las demás en todo, por eso la elección depende del escenario.
+
+\subsection{Función de Aptitud}
+\label{PAR_FuncionAptitud}
+Tomando como referencia la tabla \ref{TBL_ObjetivosOptimizacion}, las soluciones generadas por el Algoritmo Genético se evalúan con el objetivo de identificar cuál es mejor. Para ello se diseñó la función de aptitud de la Ecuación \ref{EQ_FuncionAptitud}: una suma ponderada de las tres variables normalizadas, donde \textbf{menor aptitud es mejor}.
+
+\begin{equation}
+    Aptitud(P) = \sum_{k \in \{costo, desperdicio, retraso\}} \frac{w_k}{\sum w} \cdot \frac{M\acute{e}trica_k(P)}{Escala_k}
+    \label{EQ_FuncionAptitud}
+\end{equation}
+
+Las escalas ponen a las tres métricas en una magnitud comparable (cerca de 0 a 1):
+
+\begin{equation}
+    Escala_{costo} = Demanda_{total} \times precio_{m\acute{a}x/L}
+\end{equation}
+\begin{equation}
+    Escala_{desperdicio} = Demanda_{total}
+\end{equation}
+\begin{equation}
+    Escala_{retraso} = T_{objetivo}
+    \label{EQ_Escalas}
+\end{equation}
+
+donde $precio_{m\acute{a}x/L}$ es el costo por litro de la receta más cara (sus ingredientes valorados más su operación repartida en la tanda mínima). Es decir, la escala de costo es lo que costaría producir \textbf{toda} la demanda con la receta más cara; la escala de desperdicio es la demanda total (el peor desperdicio posible); y la escala de retraso es el objetivo mismo (retrasarse un objetivo completo equivale a 1.0). Los pesos $w_k$ se normalizan dividiéndolos entre su suma, así que lo que cuenta es su proporción, no que sumen 1. Los pesos por defecto son costo 0.5, desperdicio 0.3 y retraso 0.2.
+
+Los planes se ordenan por \textbf{(aptitud, terminación)}: a igual aptitud, gana el que termina antes. Por eso dos planes con el mismo costo y desperdicio pueden quedar en distinto rango solo por terminar unos minutos antes.
+
+\subsubsection{Ejemplo numérico: caso base, Plan 1}
+Para verificar la fórmula se toma el Plan 1 del caso base (apartado \ref{PAR_EscenarioBase}): demanda total 335 L; objetivo 220 min; pesos 0.5 / 0.3 / 0.2; precios del caso base: cemento \$4.80/kg, arena \$0.35/kg, agua \$0.03/L; tanda mínima 20 L.
+
+\textbf{Paso 1 --- precio máximo por litro} (la receta más cara es MA-2):
+\begin{equation}
+    precio_{m\acute{a}x/L} = 0.28 \times 4.80 + 1.38 \times 0.35 + 0.24 \times 0.03 + 15/20 = 2.5842 \ \$/L
+\end{equation}
+
+\textbf{Paso 2 --- escalas:}
+\begin{equation}
+    Escala_{costo} = 335 \times 2.5842 = 865.71, \quad Escala_{desperdicio} = 335, \quad Escala_{retraso} = 220
+\end{equation}
+
+\textbf{Paso 3 --- métricas del Plan 1:} costo \$582.34, desperdicio 5.0 L, retraso 0 min.
+
+\textbf{Paso 4 --- aptitud término a término:}
+\[
+    t\acute{e}rmino_{costo} = 0.5 \times 582.34 / 865.71 = 0.3363
+\]
+\[
+    t\acute{e}rmino_{desperdicio} = 0.3 \times 5.0 / 335 = 0.0045
+\]
+\[
+    t\acute{e}rmino_{retraso} = 0.2 \times 0 / 220 = 0.0000
+\]
+\[
+    Aptitud = 0.3363 + 0.0045 + 0 = 0.3408
+\]
+
+El valor coincide con la aptitud reportada por el sistema (0.3408). El término de costo domina: con los pesos por defecto, el costo aporta alrededor de 0.33 de una aptitud total de 0.34, y el desperdicio y el retraso solo pesan cuando son grandes frente a sus escalas. Por eso los tres planes de un experimento a menudo empatan en costo y desperdicio y solo se diferencian en minutos de terminación. Dos matices honestos: (1) las fechas límite por módulo no entran en la aptitud --- cada actividad calcula su tardanza, pero la fórmula solo usa el retraso del edificio completo frente al objetivo; (2) costo y desperdicio están alineados --- producir menos sobrante también cuesta menos material --- así que las diferencias reales entre planes aparecen en el conflicto \textbf{costo $\leftrightarrow$ tiempo}, cuando el objetivo aprieta y el peso de retraso hace que pagar por recetas rápidas compense.
+\clearpage
+\section{Implementación}
+\subsection{Función de Aptitud}
+En el listado \ref{CODE::FuncionAptitud} se muestra la implementación de la función de aptitud (cálculo de las tres métricas y su combinación normalizada, según la Ecuación \ref{EQ_FuncionAptitud}). Las escalas se calculan una sola vez por experimento, antes de iniciar la búsqueda, a partir de la demanda total, el precio máximo por litro y el objetivo.
+
+\begin{lstlisting}[language=Python, caption={Segmento de código que implementa la función de aptitud (Eq. \ref{EQ_FuncionAptitud}).},label={CODE::FuncionAptitud}]
+# Escalas: se calculan una vez por experimento (optimize).
+max_price = max(sum(prices[k] * v for k, v in r['ingredients'].items())
+                + r['operation'] / s['mixer']['min'] for r in s['recipes'])
+scales = dict(cost=max(1, demand * max_price),
+              waste=max(1, demand),
+              delay=max(1, s['target']))
+
+# Metricas del plan decodificado (decode).
+material_cost = sum(used[k] * materials[k]['price'] for k in used)
+operation = sum(recipes[b['recipe']]['operation'] for b in batches)
+waste = sum(max(0, b['remaining']) for b in batches)
+delay = max(0, finish - s['target'])
+metrics = dict(cost=material_cost + operation, waste=waste, delay=delay, ...)
+
+# Aptitud: menor es mejor.
+weights = s['ga']['weights']; total_weight = sum(weights.values())
+score = sum(weights[k] / total_weight * metrics[k] / scales[k]
+            for k in ('cost', 'waste', 'delay'))
+\end{lstlisting}
+
+\subsection{Inicialización}
+La población inicial tiene 40 individuos. Un tercio de ellos son \textbf{individuos constructivos}: en lugar de genes totalmente al azar, llevan genes sesgados hacia decisiones razonables (recetas baratas, tandas grandes, fracción completa y sin retraso de preparación), de modo que la búsqueda no parte de cero y las primeras generaciones ya contienen planes factibles. El resto de la población se genera con genes uniformes en $[0,1]$. En el listado \ref{CODE::FuncionInicializacion} se muestra el código.
+
+\begin{lstlisting}[language=Python, caption={Segmento de código que implementa la inicialización constructiva.},label={CODE::FuncionInicializacion}]
+population = [[rng.random() for _ in range(size)]
+              for _ in range(g['population'])]
+# Individuos iniciales constructivos; siguen compitiendo
+# con la poblacion aleatoria.
+for idx, individual in enumerate(population[:max(3, g['population'] // 3)]):
+    for a in s['activities']:
+        offset, slots = positions[a['id']]
+        for slot in range(slots):
+            individual[offset + 1 + slot * 5:offset + 6 + slot * 5] = [
+                (idx % 3) / 3, (idx % 2) * 0.75, [0, 0.3, 0.6, 1][idx % 4], 1, 0]
+\end{lstlisting}
+
+Cada grupo de cinco genes es [tipo, receta, tamaño, fracción, retraso]: el primer individuo constructivo prefiere el primer tipo y la primera receta, el segundo varía el tipo, y el tercero varía el tamaño de tanda. El gen de fracción es $1$ (asignación completa) y el de retraso es $0$ (preparar cuanto antes).
+
+\subsection{Generación de parejas}
+Se eligió la \textbf{selección por torneo de tamaño 3}: para elegir a cada padre se sortean tres individuos de la población y gana el de mejor aptitud (con desempate por menor terminación). El torneo se prefiere a la ruleta porque no depende de la escala absoluta de la aptitud --- que aquí es un número pequeño cercano a 0.34 --- y mantiene presión de selección constante durante toda la búsqueda. La Figura~\ref{FIG_TORNEO} ilustra la estrategia y el listado \ref{CODE::FuncionEmparejamiento} muestra su implementación.
+
+\begin{figure}[h]
+    \centering
+    \shorthandoff{>}
+    \begin{tikzpicture}[font=\small,
+        ind/.style={draw, minimum height=0.9cm, minimum width=2.6cm, align=center},
+        win/.style={draw, fill=gray!15, minimum height=0.9cm, minimum width=2.6cm, align=center}]
+        \node[ind] at (0,1.6) {Individuo A \\ aptitud 0.41};
+        \node[win] at (3.4,1.6) {Individuo B \\ aptitud 0.34};
+        \node[ind] at (6.8,1.6) {Individuo C \\ aptitud 0.52};
+        \node[win] at (3.4,0) {Padre elegido: B};
+        \draw[->] (0,1.1) -- (2.6,0.5);
+        \draw[->] (3.4,1.1) -- (3.4,0.5);
+        \draw[->] (6.8,1.1) -- (4.2,0.5);
+    \end{tikzpicture}
+    \shorthandon{>}
+    \caption{Selección por torneo de tamaño 3: se sortean tres individuos y gana el de menor aptitud.}
+    \label{FIG_TORNEO}
+\end{figure}
+
+\begin{lstlisting}[language=Python, caption={Segmento de código que implementa la selección por torneo.},label={CODE::FuncionEmparejamiento}]
+def tournament():
+    return min(rng.sample(ranked, min(3, len(ranked))),
+               key=lambda x: (x[0], x[1]))[2]
+\end{lstlisting}
+
+\subsection{Cruza}
+Se eligió la \textbf{cruza uniforme} con probabilidad 0.85: para cada gen del hijo se decide con probabilidad 0.5 si viene del primer padre o del segundo. La cruza uniforme se prefiere a la cruza de un punto porque los genes de este problema no tienen un orden posicional con significado de bloque (cada grupo de cinco genes pertenece a una tanda distinta), así que mezclar gen por gen explora más combinaciones de recetas y tamaños. La Figura~\ref{FIG_CRUZA} ilustra la estrategia y el listado \ref{CODE::FuncionCruza} muestra su implementación.
+
+\begin{figure}[h]
+    \centering
+    \shorthandoff{>}
+    \begin{tikzpicture}[font=\footnotesize,
+        g1/.style={draw, fill=gray!25, minimum height=0.8cm, minimum width=0.9cm, align=center},
+        g2/.style={draw, minimum height=0.8cm, minimum width=0.9cm, align=center}]
+        \node at (0,1.9) {Padre 1};
+        \node[g1] at (1.6,1.9) {0.2};
+        \node[g1] at (2.6,1.9) {0.7};
+        \node[g1] at (3.6,1.9) {0.1};
+        \node[g1] at (4.6,1.9) {0.9};
+        \node[g1] at (5.6,1.9) {0.4};
+        \node at (0,0.95) {Padre 2};
+        \node[g2] at (1.6,0.95) {0.8};
+        \node[g2] at (2.6,0.95) {0.3};
+        \node[g2] at (3.6,0.95) {0.6};
+        \node[g2] at (4.6,0.95) {0.2};
+        \node[g2] at (5.6,0.95) {0.5};
+        \node at (0,0) {Hijo};
+        \node[g1] at (1.6,0) {0.2};
+        \node[g2] at (2.6,0) {0.3};
+        \node[g1] at (3.6,0) {0.1};
+        \node[g2] at (4.6,0) {0.2};
+        \node[g1] at (5.6,0) {0.4};
+        \draw[->] (1.6,1.45) -- (1.6,0.45);
+        \draw[->] (2.6,0.5) -- (2.6,0.45);
+        \draw[->] (3.6,1.45) -- (3.6,0.45);
+        \draw[->] (4.6,0.5) -- (4.6,0.45);
+        \draw[->] (5.6,1.45) -- (5.6,0.45);
+    \end{tikzpicture}
+    \shorthandon{>}
+    \caption{Cruza uniforme: cada gen del hijo se toma del Padre 1 (gris) o del Padre 2 (blanco) con probabilidad 0.5.}
+    \label{FIG_CRUZA}
+\end{figure}
+
+\begin{lstlisting}[language=Python, caption={Segmento de código que implementa la cruza uniforme.},label={CODE::FuncionCruza}]
+parent = tournament(); other = tournament(); child = parent[:]
+if rng.random() < g['crossover']:
+    for k in range(size):
+        if rng.random() < 0.5:
+            child[k] = other[k]
+\end{lstlisting}
+
+\subsection{Mutación}
+Se eligió la \textbf{mutación uniforme} con probabilidad 0.12 por gen: cada gen del hijo se reemplaza por un número al azar en $[0,1]$ con esa probabilidad. Una mutación por gen (y no por individuo) mantiene la diversidad sin destruir los bloques buenos que ya encontró la cruza; con 0.12, un cromosoma típico del caso base (unos 100 genes) cambia alrededor de 12 genes por generación, lo suficiente para escapar de óptimos locales sin convertir la búsqueda en azar. La Figura~\ref{FIG_MUTACION} ilustra la estrategia y el listado \ref{CODE::FuncionMutacion} muestra su implementación.
+
+\begin{figure}[h]
+    \centering
+    \shorthandoff{>}
+    \begin{tikzpicture}[font=\footnotesize,
+        g/.style={draw, minimum height=0.8cm, minimum width=0.9cm, align=center},
+        gm/.style={draw, fill=gray!25, minimum height=0.8cm, minimum width=0.9cm, align=center}]
+        \node at (0,1.0) {Antes};
+        \node[g] at (1.6,1.0) {0.2};
+        \node[g] at (2.6,1.0) {0.7};
+        \node[gm] at (3.6,1.0) {0.1};
+        \node[g] at (4.6,1.0) {0.9};
+        \node[g] at (5.6,1.0) {0.4};
+        \node at (0,0) {Después};
+        \node[g] at (1.6,0) {0.2};
+        \node[g] at (2.6,0) {0.7};
+        \node[gm] at (3.6,0) {0.6};
+        \node[g] at (4.6,0) {0.9};
+        \node[g] at (5.6,0) {0.4};
+        \draw[->] (3.6,0.55) -- (3.6,0.45);
+    \end{tikzpicture}
+    \shorthandon{>}
+    \caption{Mutación uniforme: el gen señalado (gris) se reemplaza por un valor al azar; los demás se conservan.}
+    \label{FIG_MUTACION}
+\end{figure}
+
+\begin{lstlisting}[language=Python, caption={Segmento de código que implementa la mutación uniforme.},label={CODE::FuncionMutacion}]
+for k in range(size):
+    if rng.random() < g['mutation']:
+        child[k] = rng.random()
+\end{lstlisting}
+
+\subsection{Poda}
+La poda combina dos mecanismos, siguiendo las estrategias estándar de la computación evolutiva \cite{eiben2015}. Primero, el \textbf{elitismo}: el 10 \% mejor de la población (mínimo 2 individuos) pasa intacto a la siguiente generación, así que la mejor aptitud nunca empeora de una ronda a otra. Segundo, el \textbf{archivo de planes}: durante toda la búsqueda, cada plan factible se guarda si su firma de decisiones es nueva; el archivo guarda como máximo 3 planes, y si aparece uno con la misma firma pero mejor aptitud, lo reemplaza. La firma usa recetas por actividad, receta y volumen por tanda, volumen asignado por tanda y actividad (redondeado a 1 L) y las métricas redondeadas (terminación en bloques de 5 min): dos planes son distintos solo si cambian las \textbf{decisiones}, no si solo se mueve el horario unos segundos. Al final, los 3 planes del archivo se ordenan por (aptitud, terminación) y reciben su rango. El listado \ref{CODE::FuncionPoda} muestra el elitismo; la Figura~\ref{FIG_PODA} resume ambos mecanismos.
+
+\begin{figure}[h]
+    \centering
+    \shorthandoff{>}
+    \begin{tikzpicture}[font=\footnotesize,
+        ind/.style={draw, minimum height=0.75cm, minimum width=3.4cm, align=center},
+        arc/.style={draw, fill=gray!15, minimum height=0.75cm, minimum width=3.4cm, align=center}]
+        \node at (0,2.2) {Población ordenada por aptitud};
+        \node[arc] at (0,1.45) {1. Plan A --- 0.3408};
+        \node[arc] at (0,0.65) {2. Plan B --- 0.3416};
+        \node[ind] at (0,-0.15) {3. Plan C --- 0.3420};
+        \node[ind] at (0,-0.95) {$\vdots$};
+        \node[ind] at (0,-1.75) {40. Plan Z --- 0.6102};
+        \node at (4.6,1.45) {Elitismo: pasan intactos};
+        \node at (4.6,0.65) {a la siguiente generación};
+        \node at (4.6,-0.55) {Archivo: 3 planes distintos};
+        \node at (4.6,-1.35) {por firma de decisiones};
+        \draw[->] (1.8,1.45) -- (2.9,1.45);
+        \draw[->] (1.8,0.65) -- (2.9,0.65);
+        \draw[->] (1.8,-0.15) -- (2.9,-0.55);
+    \end{tikzpicture}
+    \shorthandon{>}
+    \caption{Poda: elitismo (el 10 \% mejor sobrevive intacto) y archivo de 3 planes distintos por firma de decisiones.}
+    \label{FIG_PODA}
+\end{figure}
+
+\begin{lstlisting}[language=Python, caption={Segmento de código que implementa el elitismo de la poda.},label={CODE::FuncionPoda}]
+ranked.sort(key=lambda x: (x[0], x[1]))
+elite = max(2, g['population'] // 10)
+next_population = [r[2][:] for r in ranked[:elite]]
+\end{lstlisting}
+\clearpage
+\section{Resultados}
+A continuación, se presentan los resultados obtenidos del sistema \emph{OptiMezclas}. El sistema se ejecuta con diferentes escenarios con el fin de evaluar su rendimiento. Se presentan tres escenarios diferentes; para cada uno de estos se documenta:
+
+\begin{enumerate}
+    \item \textbf{Escenario}: la definición del edificio (módulos, actividades, demanda, inventario, recursos y objetivo).
+    \item \textbf{Configuración del Algoritmo}: población, generaciones, cruza, mutación, pesos de aptitud y semilla.
+    \item \textbf{Salidas}
+    \begin{itemize}
+        \item \textbf{Gráfica de evolución de las variables de optimización}: la aplicación registra por generación la aptitud del mejor individuo y el promedio de los individuos factibles; la evolución de las variables se observa en los valores finales de costo, desperdicio y retraso de los tres planes (Tablas de cada escenario). La Figura de evolución de cada escenario muestra ambas curvas.
+        \item \textbf{Gráfica de evolución de la aptitud}: se presenta la aptitud del mejor individuo y el promedio de la aptitud de todos los individuos factibles antes de la poda, por generación.
+        \item \textbf{Mejor individuo}: se presentan las tres tarjetas de planes y el diagrama de Gantt del Plan 1, con su ruta crítica.
+    \end{itemize}
+\end{enumerate}
+
+Todos los experimentos usan población 40 y 50 generaciones (2000 evaluaciones). Las semillas se guardan con cada experimento, así que cualquier resultado de este capítulo es reproducible ejecutando el mismo escenario con la misma semilla.
+
+\subsection{Escenario 1: caso base}
+\label{PAR_EscenarioBase}
+El caso base es el escenario de comprobación de la propuesta: un edificio con cuatro módulos y seis actividades que requieren mortero, con una mezcladora compartida. La Tabla~\ref{TBL_BaseConfig} resume su definición y la Tabla~\ref{TBL_BasePlanes} sus tres planes.
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|X|}
+        \hline
+        \textbf{Concepto} & \textbf{Valor} \\
+        \hline
+        Módulos & 4 (Planta baja · norte, Planta baja · sur, Nivel 1 · norte, Nivel 1 · sur) \\
+        \hline
+        Actividades & 10 (4 soportes + 6 con mortero: B1 53 L, A1 39 L, L1 46 L, A2 72 L, B2 67 L, L2 58 L) \\
+        \hline
+        Demanda total & 335 L \\
+        \hline
+        Mezcladora & 1, tandas de 20--100 L en pasos de 10 L, horario 0--1440 min \\
+        \hline
+        Cuadrillas & Sin límite \\
+        \hline
+        Reaprovechamiento & Activado \\
+        \hline
+        Inventario & Cemento 200 kg a \$4.80, arena 1000 kg a \$0.35, agua 200 L a \$0.03 \\
+        \hline
+        Objetivo & 220 min (3 h 40 min) \\
+        \hline
+        Pesos de aptitud & Costo 0.5, desperdicio 0.3, retraso 0.2 \\
+        \hline
+        Semilla & 42 \\
+        \hline
+    \end{tabularx}
+    \caption{Configuración del Escenario 1 (caso base).}
+    \label{TBL_BaseConfig}
+\end{table}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/fig-base-tarjetas.png}
+    \caption{Escenario 1: los tres planes del caso base. El Plan 2 es el más barato (\$576.10) pero se retrasa 4.8 min; el Plan 1 cuesta \$582.34 y termina a tiempo.}
+    \label{FIG_BASE_TARJETAS}
+\end{figure}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|c|c|c|c|c|c|c|}
+        \hline
+        \textbf{Plan} & \textbf{Costo} & \textbf{Desp.} & \textbf{Term.} & \textbf{Retraso} & \textbf{Tandas} & \textbf{Reuso} & \textbf{Aptitud} \\
+        \hline
+        1 & \$582.34 & 5 L & 218.9 min & 0 min & 7 & 26 L & 0.3408 \\
+        \hline
+        2 & \$576.10 & 5 L & 224.8 min & 4.8 min & 6 & 16 L & 0.3416 \\
+        \hline
+        3 & \$582.34 & 5 L & 221.3 min & 1.3 min & 7 & 26 L & 0.3420 \\
+        \hline
+    \end{tabular}
+    \caption{Escenario 1: los tres planes (costo en \$; desperdicio, reuso en L; terminación y retraso en min).}
+    \label{TBL_BasePlanes}
+\end{table}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/fig-base-gantt.png}
+    \caption{Escenario 1: diagrama de Gantt del Plan 1 (218.9 min). En naranja la ruta crítica, en verde la aplicación con holgura, en verde oscuro la preparación en mezcladora y en gris los soportes. Las flechas son las precedencias.}
+    \label{FIG_BASE_GANTT}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\textwidth]{imagenes/fig-base-evolucion.png}
+    \caption{Escenario 1: evolución de la aptitud. La línea oscura es el mejor histórico (0.4048 en la ronda 1 a 0.3408 en la ronda 50) y la clara es el promedio de las opciones válidas (0.5451 a 0.4092).}
+    \label{FIG_BASE_EVOLUCION}
+\end{figure}
+
+\textbf{Análisis.} El caso base confirma el mínimo teórico de la propuesta: con 335 L de demanda y tandas en pasos de 10 L, el sistema produce exactamente 340 L y desperdicia 5 L en los tres planes, sin que ningún plan pueda bajar de ahí. El Plan 1 es el mejor por aptitud (0.3408) aunque no es el más barato: el Plan 2 cuesta \$6.24 menos pero se retrasa 4.8 min sobre el objetivo de 220 min, y el término de retraso ($0.2 \times 4.8/220 = 0.0044$) supera su ahorro en costo. La ruta crítica del Plan 1 (con recursos) es Soporte C1 $\rightarrow$ B1 $\rightarrow$ A1 $\rightarrow$ A2, mientras que el CPM básico sin recursos es C2 $\rightarrow$ L1 $\rightarrow$ A2 con 184.1 min: el \textbf{retraso por recursos es de 34.8 min}, es decir, la espera por la única mezcladora alarga la obra más de media hora respecto a lo que mandarían las precedencias solas. El Plan 2 tiene un retraso por recursos aún mayor (50.2 min) porque usa solo 6 tandas y su programación depende más de la mezcladora. La curva de evolución (Figura~\ref{FIG_BASE_EVOLUCION}) baja rápido en las primeras 10 rondas y luego se estabiliza, lo que indica convergencia: después de la ronda 20 casi no hay mejora.
+
+\subsection{Escenario 2: Torre Mirador, contra reloj}
+La Torre Mirador es un edificio de cinco módulos y 520 L con el objetivo apretado a 240 min y el peso de retraso en 0.5: lo barato llega tarde y lo rápido cuesta más. La Tabla~\ref{TBL_TorreConfig} resume su definición y la Tabla~\ref{TBL_TorrePlanes} sus tres planes.
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|X|}
+        \hline
+        \textbf{Concepto} & \textbf{Valor} \\
+        \hline
+        Módulos & 5 (Torre A · planta baja, Torre A · nivel 1, Torre B · planta baja, Torre B · nivel 1, Azotea · servicios) \\
+        \hline
+        Actividades & 13 (5 soportes + 8 con mortero: B1 75 L, A1 55 L, L1 68 L, A2 48 L, B2 82 L, L2 71 L, A3 52 L, B3 69 L) \\
+        \hline
+        Demanda total & 520 L \\
+        \hline
+        Mezcladoras & 2, tandas de 20--100 L en pasos de 10 L \\
+        \hline
+        Cuadrillas & 2 \\
+        \hline
+        Reaprovechamiento & Activado \\
+        \hline
+        Inventario & Cemento 240 kg a \$4.90, arena 1100 kg a \$0.34, agua 220 L a \$0.03 \\
+        \hline
+        Objetivo & 240 min (4 h) \\
+        \hline
+        Pesos de aptitud & Costo 0.3, desperdicio 0.2, retraso 0.5 \\
+        \hline
+        Semilla & 311 \\
+        \hline
+    \end{tabularx}
+    \caption{Configuración del Escenario 2 (Torre Mirador).}
+    \label{TBL_TorreConfig}
+\end{table}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/fig-torre-tarjetas.png}
+    \caption{Escenario 2: los tres planes de Torre Mirador. El Plan 1 es el más caro y el que termina antes; el Plan 3 es el más barato y el más tardado.}
+    \label{FIG_TORRE_TARJETAS}
+\end{figure}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|c|c|c|c|c|c|c|}
+        \hline
+        \textbf{Plan} & \textbf{Costo} & \textbf{Desp.} & \textbf{Term.} & \textbf{Retraso} & \textbf{Tandas} & \textbf{Reuso} & \textbf{Aptitud} \\
+        \hline
+        1 & \$943.63 & 10 L & 327.9 min & 87.9 min & 11 & 34 L & 0.3966 \\
+        \hline
+        2 & \$933.82 & 10 L & 335.8 min & 95.8 min & 10 & 34 L & 0.4108 \\
+        \hline
+        3 & \$896.57 & 10 L & 340.2 min & 100.2 min & 10 & 34 L & 0.4117 \\
+        \hline
+    \end{tabular}
+    \caption{Escenario 2: los tres planes.}
+    \label{TBL_TorrePlanes}
+\end{table}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/fig-torre-gantt.png}
+    \caption{Escenario 2: diagrama de Gantt del Plan 1 (327.9 min).}
+    \label{FIG_TORRE_GANTT}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\textwidth]{imagenes/fig-torre-evolucion.png}
+    \caption{Escenario 2: evolución de la aptitud. El mejor histórico baja de 0.5471 a 0.3966 y el promedio de 0.7988 a 0.4715 en 50 rondas.}
+    \label{FIG_TORRE_EVOLUCION}
+\end{figure}
+
+\textbf{Análisis.} Este es el escenario que mejor muestra el conflicto costo $\leftrightarrow$ tiempo. El Plan 1 paga \$47.06 más que el Plan 3 y a cambio termina 12.3 min antes (87.9 min de retraso en vez de 100.2). Con el peso de retraso en 0.5, ese ahorro de tiempo vale más que el sobrecosto, por eso el Plan 1 gana por aptitud (0.3966 frente a 0.4117) aunque sea el más caro. Ningún plan cumple el objetivo de 240 min: con estos datos, el edificio no llega a tiempo ni con la receta más rápida, lo cual es un resultado útil por sí mismo (el objetivo era inalcanzable y el sistema lo evidencia en vez de inventar un plan que lo cumpla). El retraso por recursos es enorme (132.4 min en el Plan 1, frente a un CPM básico de 195.5 min): con dos mezcladoras y dos cuadrillas para 520 L, los equipos --- no las precedencias --- mandan en la terminación. La curva de evolución baja durante las 50 rondas sin estabilizarse del todo, lo que sugiere que con más generaciones podría encontrarse un plan aún mejor.
+
+\subsection{Escenario 3: Bodega Norte, cemento justo}
+La Bodega Norte es un edificio de tres módulos y 285 L con el cemento limitado a 78 kg: alcanza para la mezcla estándar (MA-1: $285 \times 0.24 \approx 68$ kg) pero no para la rápida (MA-2: $285 \times 0.28 \approx 80$ kg). El optimizador no puede comprar velocidad con cemento que no hay. La Tabla~\ref{TBL_BodegaConfig} resume su definición y la Tabla~\ref{TBL_BodegaPlanes} sus tres planes.
+
+\begin{table}[h]
+    \centering
+    \begin{tabularx}{\textwidth}{|l|X|}
+        \hline
+        \textbf{Concepto} & \textbf{Valor} \\
+        \hline
+        Módulos & 3 (Nave 1 · muros, Nave 2 · muros, Oficinas · interior) \\
+        \hline
+        Actividades & 8 (3 soportes + 5 con mortero: 64, 44, 58, 41 y 78 L) \\
+        \hline
+        Demanda total & 285 L \\
+        \hline
+        Mezcladora & 1, tandas de 20--100 L en pasos de 10 L \\
+        \hline
+        Cuadrillas & Sin límite \\
+        \hline
+        Reaprovechamiento & Activado \\
+        \hline
+        Inventario & Cemento \textbf{78 kg} a \$5.20, arena 500 kg a \$0.36, agua 90 L a \$0.04 \\
+        \hline
+        Objetivo & 210 min (3 h 30 min) \\
+        \hline
+        Pesos de aptitud & Costo 0.5, desperdicio 0.2, retraso 0.3 \\
+        \hline
+        Semilla & 23 \\
+        \hline
+    \end{tabularx}
+    \caption{Configuración del Escenario 3 (Bodega Norte).}
+    \label{TBL_BodegaConfig}
+\end{table}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/fig-bodega-tarjetas.png}
+    \caption{Escenario 3: los tres planes de Bodega Norte. El Plan 3 es el más barato (\$529.79) pero el único que se retrasa; los Planes 1 y 2 cuestan lo mismo y llegan a tiempo.}
+    \label{FIG_BODEGA_TARJETAS}
+\end{figure}
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|c|c|c|c|c|c|c|}
+        \hline
+        \textbf{Plan} & \textbf{Costo} & \textbf{Desp.} & \textbf{Term.} & \textbf{Retraso} & \textbf{Tandas} & \textbf{Reuso} & \textbf{Aptitud} \\
+        \hline
+        1 & \$544.76 & 5 L & 208.8 min & 0 min & 5 & 18 L & 0.3559 \\
+        \hline
+        2 & \$544.76 & 5 L & 209.1 min & 0 min & 5 & 10 L & 0.3559 \\
+        \hline
+        3 & \$529.79 & 5 L & 217.0 min & 7.0 min & 5 & 20 L & 0.3562 \\
+        \hline
+    \end{tabular}
+    \caption{Escenario 3: los tres planes.}
+    \label{TBL_BodegaPlanes}
+\end{table}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\textwidth]{imagenes/fig-bodega-gantt.png}
+    \caption{Escenario 3: diagrama de Gantt del Plan 1 (208.8 min).}
+    \label{FIG_BODEGA_GANTT}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\textwidth]{imagenes/fig-bodega-evolucion.png}
+    \caption{Escenario 3: evolución de la aptitud. El mejor histórico baja de 0.4191 a 0.3559 y el promedio de 0.5782 a 0.4082 en 50 rondas.}
+    \label{FIG_BODEGA_EVOLUCION}
+\end{figure}
+
+\textbf{Análisis.} El Plan 3 es \$14.97 más barato que los otros dos, pero se pasa del objetivo por 7 min; los Planes 1 y 2 cuestan lo mismo y terminan a tiempo (208.8 y 209.1 min). Las aptitudes quedan casi empatadas (0.3559, 0.3559 y 0.3562): la diferencia entre el plan más barato y el que llega a tiempo es de apenas 0.0003, es decir, el sistema considera que ambas decisiones son casi equivalentes y deja la elección al usuario con los números en la mano. Los Planes 1 y 2 tienen la misma aptitud y se ordenan por terminación; sus rutas críticas difieren (el Plan 1 pasa por B1 $\rightarrow$ L1 $\rightarrow$ A2 y el Plan 2 por L1 $\rightarrow$ B1 $\rightarrow$ A1 $\rightarrow$ A2), lo que muestra que dos decisiones distintas pueden dar las mismas métricas --- por eso el archivo guarda planes por firma de decisiones y no solo por métricas. Una lección de este escenario: un inventario demasiado justo no genera variedad (con 66 kg de cemento todos los planes salían idénticos, porque solo quedaba una mezcla posible); el punto está en que alcance para dos mezclas pero no para la más cara.
+
+\subsection{Comparación de los tres escenarios}
+La Tabla~\ref{TBL_ComparacionEscenarios} compara el mejor plan de cada escenario. Los tres cumplen lo que pide la propuesta: tres planes factibles y distintos, con su costo, desperdicio, retraso y ruta crítica, y con una gráfica de evolución que muestra convergencia.
+
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|l|c|c|c|c|c|}
+        \hline
+        \textbf{Escenario} & \textbf{Demanda} & \textbf{Costo Plan 1} & \textbf{Desp.} & \textbf{Term.} & \textbf{Retraso} \\
+        \hline
+        1. Caso base & 335 L & \$582.34 & 5 L & 218.9 min & 0 min \\
+        \hline
+        2. Torre Mirador & 520 L & \$943.63 & 10 L & 327.9 min & 87.9 min \\
+        \hline
+        3. Bodega Norte & 285 L & \$544.76 & 5 L & 208.8 min & 0 min \\
+        \hline
+    \end{tabular}
+    \caption{Mejor plan (Plan 1) de cada escenario.}
+    \label{TBL_ComparacionEscenarios}
+\end{table}
+
+En los tres escenarios, el desperdicio es el mismo en los tres planes de cada caso (5, 10 y 5 L): costo y desperdicio están alineados, así que el plan más barato también es el de menos desperdicio y el archivo no guarda variantes peores en ambas cosas a la vez. Las diferencias reales entre planes son de costo contra terminación y retraso, y solo aparecen cuando el objetivo aprieta o el inventario limita las recetas. Además de estos tres escenarios, la aplicación incluye tres casos más documentados en el Anexo B (Casa Loma, una sola mezcladora con desperdicio cero; Edificio Coral, dos cuadrillas sin reuso, y Nave Industrial, objetivo de 195 min), y los comparadores de escenario de la propuesta se pueden reproducir con las tarjetas ``¿Qué pasaría si…?'' de la sección Comparar (sin reaprovechamiento, inventario al 40 \%, esperas 50 \% más largas, dos mezcladoras y objetivo 25 \% más amplio).
