@@ -299,11 +299,16 @@ def _route(method, path, headers, body):
                                'WHERE user_id IS NULL', (uid,))
                     db.execute('UPDATE runs SET user_id=? '
                                'WHERE user_id IS NULL', (uid,))
-                # Cada cuenta nueva empieza con el caso base.
-                s = default_scenario()
-                db.execute('INSERT INTO scenarios VALUES (?,?,?,?,?)',
-                           (uuid.uuid4().hex, s['name'], now(),
-                            json.dumps(s), uid))
+                # Cada cuenta nueva empieza con el caso base, salvo que
+                # ya tenga escenarios (por ejemplo, los reclamados).
+                has = db.execute(
+                    'SELECT COUNT(*) AS n FROM scenarios WHERE user_id=?',
+                    (uid,)).fetchone()['n']
+                if has == 0:
+                    s = default_scenario()
+                    db.execute('INSERT INTO scenarios VALUES (?,?,?,?,?)',
+                               (uuid.uuid4().hex, s['name'], now(),
+                                json.dumps(s), uid))
                 token, headers = _new_session(db, uid)
             return 201, {'user': {'id': uid, 'username': username,
                                   'email': email}}, JSON, None, headers

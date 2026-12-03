@@ -154,6 +154,8 @@ class AuthTests(unittest.TestCase):
         names=[row['name'] for row in listed]
         self.assertIn('Caso viejo sin dueño',names)
         self.assertIn(legacy['name'],names)
+        # Reclamó el caso viejo: no se le crea otro caso base encima.
+        self.assertEqual(len(listed),1)
         runs=self.request_raw('/api/runs',headers={'Cookie':cookie})[1]
         self.assertIn('runlegacy',[row['id'] for row in runs])
 
