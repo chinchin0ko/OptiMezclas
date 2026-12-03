@@ -27,23 +27,31 @@ cambió es el servidor:
 3. **Desplegar.** En el primer despliegue Vercel crea las tablas sola
    (la app las crea si faltan) y siembra el caso base.
 
-## Sembrar los casos de la presentación
+## Cuentas (login)
+
+La app tiene login: cada usuario ve solo sus edificios y experimentos.
+El registro pide nombre de usuario (3–20 caracteres), correo y
+contraseña (mínimo 8, guardada con PBKDF2-HMAC-SHA256 y sal aleatoria).
+La sesión dura 7 días en una cookie HttpOnly. No hay recuperación de
+contraseña: si se pierde, hay que crear otra cuenta.
+
+- **La primera cuenta que se crea se queda con los datos que ya
+  existían** (los de antes del login). La cuenta de demostración es
+  `supersu`: créala primero y ahí quedan todos los casos.
+- **Sembrar los casos en una cuenta** (ver abajo) se hace con el usuario
+  y la contraseña de esa cuenta.
 
 La base web empieza vacía. Para cargar los 8 escenarios (caso base, UD3,
-UD4 y los 5 casos variados) y ejecutar sus experimentos, corre desde la
-raíz del proyecto:
+UD4 y los 5 casos variados) y ejecutar sus experimentos en la cuenta de
+demostración, corre desde la raíz del proyecto (la contraseña va con la
+variable, para no dejarla en el historial):
 
 ```
-python3 scripts/seed_web.py https://TU-APP.vercel.app
+OPTIMEZCLAS_PASSWORD=TU_CLAVE python3 scripts/seed_web.py https://TU-APP.vercel.app --user supersu
 ```
 
-El script crea los escenarios y ejecuta cada uno con su semilla guardada,
-así que los resultados son los mismos que en la copia local. Si un
-experimento ya existe, no se duplica. Al final, abre Comparar en la web y
-deben aparecer 8 grupos (uno por caso). El noveno grupo que ves en la
-copia local (UD3 · sin reaprovechamiento) no es un escenario aparte: se
-crea con el cambiador "Sin reaprovechamiento" sobre UD3, desde la propia
-sección Comparar.
+El script entra con esa cuenta (o la crea si no existe, con el correo
+`supersu@optimezclas.local`) y siembra los casos ahí.
 
 ## Notas honestas (qué cambia en la web)
 
@@ -53,9 +61,9 @@ sección Comparar.
 - **Cancelar funciona** (marca el experimento como cancelado y el
   optimizador se detiene en la siguiente ronda), pero como todo dura ~3 s,
   casi no da tiempo a usarlo.
-- **No hay login**: igual que en local, cualquiera con la dirección puede
-  ver y editar los escenarios y experimentos. No publiques la URL si no
-  quieres que la toquen.
+- **Hay login**: cada usuario ve solo sus edificios y experimentos (ver
+  "Cuentas (login)" arriba). Sin sesión, la API responde 401. No hay
+  recuperación de contraseña.
 - **Un experimento a la vez por instancia**: si dos personas ejecutan a la
   vez, la segunda recibe un 409 ("Ya hay un experimento en ejecución") y
   debe esperar unos segundos.

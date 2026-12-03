@@ -95,10 +95,33 @@ def connect():
     return Connection(con, False)
 
 
-def init_db(default_scenario):
+def _has_column(db, table, column):
+    """¿Ya existe la columna? Vale en SQLite y en Postgres."""
+    if backend() == 'sqlite':
+        rows = db.execute(f'PRAGMA table_info({table})').fetchall()
+        return any(r.get('name') == column for r in rows)
+    row = db.execute(
+        'SELECT column_name FROM information_schema.columns '
+        'WHERE table_name=? AND column_name=?',
+        (table, column)).fetchone()
+    return row is not None
+
+
+def _ensure_column(db, table, column, ddl):
+    if not _has_column(db, table, column):
+        db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {ddl}')
+
+
+def init_db():
     """Crea las tablas si faltan y marca como interrumpidas las ejecuciones
-    que quedaron a medias (reinicio o función que se cortó). Siembra el caso
-    base cuando no hay ningún escenario."""
+    que quedaron a medias (reinicio o función que se cortó). Migra las
+    bases viejas: añade user_id a escenarios y experimentos.
+
+    El caso base ya no se siembra aquí para todos: cada usuario lo recibe
+    en su cuenta al registrarse (ver core.register). Los escenarios y
+    experimentos sin dueño (de antes del login) los reclama el primer
+    usuario que se registra.
+    """
     from datetime import datetime, timezone
 
     def now():
@@ -115,11 +138,14 @@ def init_db(default_scenario):
                    '(id TEXT PRIMARY KEY, name TEXT, created TEXT, status TEXT, '
                    'progress INTEGER, total INTEGER, scenario TEXT, result TEXT, '
                    'error TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS users '
+                   '(id TEXT PRIMARY KEY, username TEXT UNIQUE, '
+                   'email TEXT UNIQUE, password_hash TEXT, created TEXT)')
+        db.execute('CREATE TABLE IF NOT EXISTS sessions '
+                   '(token TEXT PRIMARY KEY, user_id TEXT, '
+                   'created TEXT, expires TEXT)')
+        _ensure_column(db, 'scenarios', 'user_id', 'TEXT')
+        _ensure_column(db, 'runs', 'user_id', 'TEXT')
         db.execute("UPDATE runs SET status='interrupted',"
                    "error='La aplicación se reinició durante la ejecución.' "
                    "WHERE status='running'")
-        if not db.execute('SELECT id FROM scenarios LIMIT 1').fetchone():
-            import json
-            s = default_scenario()
-            db.execute('INSERT INTO scenarios VALUES (?,?,?,?)',
-                       ('base', s['name'], now(), json.dumps(s)))

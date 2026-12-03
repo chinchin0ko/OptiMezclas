@@ -30,7 +30,7 @@ def make_handler():
 
         def send(self, status, payload,
                  content_type='application/json; charset=utf-8',
-                 filename=None):
+                 filename=None, extra_headers=None):
             if content_type.startswith('application/json'):
                 body = json.dumps(payload, ensure_ascii=False,
                                   allow_nan=False).encode()
@@ -47,6 +47,8 @@ def make_handler():
             if filename:
                 self.send_header('Content-Disposition',
                                  f'attachment; filename="{filename}"')
+            for name, value in (extra_headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
 
@@ -72,9 +74,9 @@ def make_handler():
             try:
                 path = urlparse(self.path).path
                 body = self.read_body() if method in ('POST', 'PUT') else None
-                status, payload, ctype, filename = core.handle(
+                status, payload, ctype, filename, extra = core.handle(
                     method, path, self.headers, body)
-                self.send(status, payload, ctype, filename)
+                self.send(status, payload, ctype, filename, extra)
             except (BrokenPipeError, ConnectionResetError):
                 pass
             except Exception:

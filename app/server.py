@@ -27,7 +27,7 @@ class Handler(BaseHTTPRequestHandler):
         logging.info(fmt, *args)
 
     def send(self, status, payload, content_type='application/json; charset=utf-8',
-             filename=None):
+             filename=None, extra_headers=None):
         if content_type.startswith('application/json'):
             body = json.dumps(payload, ensure_ascii=False,
                               allow_nan=False).encode()
@@ -44,6 +44,8 @@ class Handler(BaseHTTPRequestHandler):
         if filename:
             self.send_header('Content-Disposition',
                              f'attachment; filename="{filename}"')
+        for name, value in (extra_headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -80,9 +82,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(200, f.read_bytes(),
                                      types[f.suffix] + '; charset=utf-8')
             body = self.read_body() if method in ('POST', 'PUT') else None
-            status, payload, ctype, filename = core.handle(
+            status, payload, ctype, filename, extra = core.handle(
                 method, path, self.headers, body)
-            self.send(status, payload, ctype, filename)
+            self.send(status, payload, ctype, filename, extra)
         except (BrokenPipeError, ConnectionResetError):
             pass
         except Exception:
@@ -93,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(message)s')
-    store.init_db(default_scenario)
+    store.init_db()
     port = int(os.environ.get('PORT', '8080'))
     host = os.environ.get('HOST', '127.0.0.1')
     server = ThreadingHTTPServer((host, port), Handler)

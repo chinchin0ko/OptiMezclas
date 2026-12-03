@@ -6,11 +6,11 @@ const money=v=>Number(v??0).toLocaleString('es-MX',{style:'currency',currency:'M
 const fmtDate=v=>new Date(v).toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'});
 const kinds={soporte:'Soporte / cimentación',block:'Pega de block',ladrillo:'Pega de ladrillo',aplanado:'Aplanado'};
 const titles={inicio:'Vista general',escenario:'Edificio y actividades',catalogo:'Catálogo de mezclas',optimizar:'Optimización',comparar:'Comparar escenarios',historial:'Experimentos'};
-let state={scenario:null,sid:'base',scenarios:[],runs:[],run:null,active:null,view:'inicio',scenarioTab:'general',catalogTab:'recetas',resultTab:'cronograma',rank:0,dirty:false,compare:[],module:'todos'};
+let state={user:null,scenario:null,sid:'base',scenarios:[],runs:[],run:null,active:null,view:'inicio',scenarioTab:'general',catalogTab:'recetas',resultTab:'cronograma',rank:0,dirty:false,compare:[],module:'todos'};
 let toastTimer,pollTimer,editor;
 async function api(path,method='GET',data){
   const res=await fetch('/api'+path,{method,headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
-  const result=await res.json();if(!res.ok)throw new Error(result.error||'No se pudo completar la operación.');return result;
+  const result=await res.json();if(!res.ok){const e=new Error(result.error||'No se pudo completar la operación.');if(res.status===401)e.code='unauthorized';throw e;}return result;
 }
 function toast(message,error=false){clearTimeout(toastTimer);const t=$('#toast');t.innerHTML=`<span>${esc(message)}</span><button class="toast-close" aria-label="Cerrar aviso">\u00d7</button>`;t.className='visible'+(error?' error':'');toastTimer=setTimeout(()=>t.className='',6000)}
 function hideToast(){clearTimeout(toastTimer);$('#toast').className='';}
@@ -150,6 +150,8 @@ async function handleAction(action,el){
  case 'close-overlay':hideRunOverlay();break;
  case 'close-toast':hideToast();break;
  case 'refresh':await refresh();render();break;
+ case 'auth-tab':authMode=el.dataset.mode;authView();break;
+ case 'logout':await doLogout();break;
  case 'tab':state[el.dataset.group]=el.dataset.id;render();{const t=document.querySelector('.tabs');if(t)t.scrollIntoView({behavior:'smooth',block:'start'});}break;
  case 'plan':state.rank=Number(el.dataset.index);playbackTime=0;render();break;
  case 'toggle-config':$('#ga-config').hidden=!$('#ga-config').hidden;if(!$('#ga-config').hidden)$('#ga-config').scrollIntoView({behavior:'smooth',block:'start'});break;
@@ -182,10 +184,53 @@ window.addEventListener('hashchange',render);
 // Solo en las secciones donde se editan datos, al entrar desde el menú la vista se desliza arriba, al contenido a llenar.
 document.querySelectorAll('[data-nav]').forEach(a=>a.addEventListener('click',()=>{if(a.dataset.nav==='escenario'||a.dataset.nav==='catalogo')window.scrollTo({top:0,behavior:'smooth'});}));
 window.addEventListener('beforeunload',e=>{if(state.dirty){e.preventDefault();e.returnValue='';}});
-async function init(){try{await refresh();if(state.scenarios.length){const r=await api('/scenarios/'+state.scenarios[0].id);state.scenario=r.scenario;state.sid=r.id;}else{state.scenario=await api('/default');state.sid=null;state.dirty=true;}const active=state.runs.find(r=>r.status==='running');if(active){state.active=active;poll();}render();}catch(error){$('#main').innerHTML=empty('No se pudo abrir el espacio de trabajo',esc(error.message),'<button class="btn" data-action="reload">Reintentar</button>');document.querySelector('[data-action="reload"]').addEventListener('click',()=>location.reload());}}
+// Cuentas: cada usuario ve solo sus edificios. La sesión vive en una
+// cookie HttpOnly, así que el front no guarda ningún token.
+let authMode='login';
+function authView(){
+  document.body.classList.add('auth');
+  const reg=authMode==='register';
+  $('#main').innerHTML=`<div class="auth-card">
+    <div class="auth-brand"><span class="brandmark">O<span></span></span><span>OptiMezclas<small>PLANEACIÓN INTELIGENTE</small></span></div>
+    <p class="subtitle">Tus edificios y experimentos viven en tu cuenta.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" class="tab ${!reg?'active':''}" data-action="auth-tab" data-mode="login" aria-selected="${!reg}">Entrar</button>
+      <button role="tab" class="tab ${reg?'active':''}" data-action="auth-tab" data-mode="register" aria-selected="${reg}">Crear cuenta</button>
+    </div>
+    <form id="auth-form" novalidate>
+      ${reg?`<div class="field"><label for="auth-username">Nombre de usuario</label><input id="auth-username" name="username" autocomplete="username" placeholder="supersu" required><small>De 3 a 20 caracteres: letras, números y guion bajo.</small></div>
+      <div class="field"><label for="auth-email">Correo</label><input id="auth-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.mx" required></div>`
+      :`<div class="field"><label for="auth-login">Usuario o correo</label><input id="auth-login" name="login" autocomplete="username" placeholder="supersu o tu@correo.mx" required></div>`}
+      <div class="field"><label for="auth-password">Contraseña</label><input id="auth-password" name="password" type="password" autocomplete="${reg?'new-password':'current-password'}" placeholder="Mínimo 8 caracteres" required></div>
+      ${reg?`<div class="field"><label for="auth-password2">Repite la contraseña</label><input id="auth-password2" name="password2" type="password" autocomplete="new-password" placeholder="La misma contraseña" required></div>`:''}
+      <p class="modal-error" id="auth-error" aria-live="polite"></p>
+      <button class="btn primary" type="submit">${reg?'Crear mi cuenta':'Entrar'}</button>
+    </form>
+    ${reg?'<p class="muted text-sm">La primera cuenta que se crea se queda con los edificios que ya existían en este equipo.</p>':''}
+  </div>`;
+  const first=$('#auth-form input');if(first)first.focus();
+}
+function setUser(user){
+  state.user=user;
+  document.body.classList.remove('auth');
+  const avatar=$('#avatar');
+  if(avatar)avatar.textContent=(user.username[0]||'?').toUpperCase();
+  const chip=$('#save-chip');
+  if(chip)chip.textContent='Guardado en tu cuenta';
+  const out=$('#logout-btn');
+  if(out)out.hidden=false;
+}
+async function doLogout(){
+  try{await api('/auth/logout','POST',{});}catch(e){}
+  state.user=null;state.scenario=null;state.scenarios=[];state.runs=[];
+  const out=$('#logout-btn');if(out)out.hidden=true;
+  const chip=$('#save-chip');if(chip)chip.textContent='Guardado en tu equipo';
+  authView();
+}
+async function init(){try{await refresh();const me=await api('/auth/me');setUser(me.user);if(state.scenarios.length){const r=await api('/scenarios/'+state.scenarios[0].id);state.scenario=r.scenario;state.sid=r.id;}else{state.scenario=await api('/default');state.sid=null;state.dirty=true;}const active=state.runs.find(r=>r.status==='running');if(active){state.active=active;poll();}render();}catch(error){if(error.code==='unauthorized'){authView();return;}$('#main').innerHTML=empty('No se pudo abrir el espacio de trabajo',esc(error.message),'<button class="btn" data-action="reload">Reintentar</button>');document.querySelector('[data-action="reload"]').addEventListener('click',()=>location.reload());}}
 init();
 
-document.addEventListener('submit',async e=>{if(e.target.id==='edit-form'){e.preventDefault();try{if(editor.kind==='order')await saveOrder();else await commitRecord();}catch(error){$('#modal-error').textContent=error.message;}}});
+document.addEventListener('submit',async e=>{if(e.target.id==='edit-form'){e.preventDefault();try{if(editor.kind==='order')await saveOrder();else await commitRecord();}catch(error){$('#modal-error').textContent=error.message;}}if(e.target.id==='auth-form'){e.preventDefault();const err=$('#auth-error');err.textContent='';try{let out;if(authMode==='register'){const username=$('#auth-username').value.trim(),email=$('#auth-email').value.trim(),password=$('#auth-password').value;if(password!==$('#auth-password2').value)throw new Error('Las contraseñas no coinciden.');out=await api('/auth/register','POST',{username,email,password});}else{out=await api('/auth/login','POST',{login:$('#auth-login').value.trim(),password:$('#auth-password').value});}setUser(out.user);await init();}catch(error){err.textContent=error.message;}}});
 
 // Presentación: estas funciones leen escenarios y planes; no alteran el optimizador.
 let playbackFrame=null,playbackTime=0,playbackLast=0;

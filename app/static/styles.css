@@ -133,3 +133,17 @@ main>.page-heading,main>.hero,.panel,.area-card,.plan-story{animation:soft-enter
 .compare-tags{display:flex;gap:6px;flex-wrap:wrap}
 .pill.variant-tag{background:#e6edf5;color:#33507a}
 .compare-group{margin-bottom:22px}.compare-group:last-child{margin-bottom:0}.compare-group-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:12px}.compare-group-head strong{font-size:.95rem}
+
+/* Cuentas: la pantalla de acceso ocupa toda la ventana. */
+body.auth .sidebar,body.auth .topbar,body.auth footer{display:none}
+body.auth .shell{margin-left:0}
+body.auth main{max-width:520px;display:grid;place-items:center;min-height:100vh;padding:32px 20px}
+.auth-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:32px 34px;width:100%;box-shadow:var(--shadow)}
+.auth-card .auth-brand{display:flex;gap:11px;align-items:center;font-size:1.45rem;font-weight:650;letter-spacing:-.7px;margin-bottom:14px}
+.auth-card .auth-brand small{display:block;font-size:.6rem;letter-spacing:1.65px;color:var(--muted);margin-top:6px}
+.auth-card .subtitle{margin-bottom:20px}
+.auth-card .tabs{margin-bottom:20px}
+.auth-card form{display:grid;gap:16px}
+.auth-card form .btn{width:100%;min-height:48px;font-size:.95rem}
+.auth-card .modal-error:empty{display:none}
+@media(max-width:800px){body.auth main{padding:20px}.auth-card{padding:26px 22px}}

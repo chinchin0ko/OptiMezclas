@@ -18,13 +18,17 @@ Ejecución de experimentos:
   detiene en la siguiente ronda.
 """
 import csv
+import hashlib
+import hmac
 import io
 import json
 import logging
 import os
+import re
+import secrets
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from .model import default_scenario, validate, ValidationError
@@ -51,8 +55,90 @@ def ensure_db():
         return
     with _DB_LOCK:
         if not _DB_READY:
-            store.init_db(default_scenario)
+            store.init_db()
             _DB_READY = True
+
+
+# --- Cuentas y sesiones (login simple, sin dependencias nuevas) ---
+# Contraseñas con PBKDF2-HMAC-SHA256 (stdlib): 600 000 iteraciones y sal
+# aleatoria de 16 bytes. La sesión es una cookie HttpOnly con un token
+# aleatorio; en la base solo se guarda el hash del token, no el token.
+SESSION_DAYS = 7
+_PBKDF2_ITERS = 600_000
+_USERNAME_RE = re.compile(r'^[A-Za-z0-9_]{3,20}$')
+_EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+
+
+def _hash_password(password):
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'),
+                                 salt, _PBKDF2_ITERS)
+    return (f'pbkdf2_sha256${_PBKDF2_ITERS}$'
+            f'{salt.hex()}${digest.hex()}')
+
+
+def _check_password(password, stored):
+    try:
+        _, iters, salt_hex, hash_hex = stored.split('$')
+        digest = hashlib.pbkdf2_hmac(
+            'sha256', password.encode('utf-8'),
+            bytes.fromhex(salt_hex), int(iters))
+        return hmac.compare_digest(digest.hex(), hash_hex)
+    except (ValueError, TypeError):
+        return False
+
+
+def _cookie_header(token, max_age):
+    return {'Set-Cookie': 'session=' + token + '; HttpOnly; Path=/; '
+                          f'SameSite=Lax; Max-Age={max_age}'}
+
+
+def _clear_cookie_header():
+    return {'Set-Cookie': 'session=; HttpOnly; Path=/; '
+                          'SameSite=Lax; Max-Age=0'}
+
+
+def _new_session(db, user_id):
+    """Crea la sesión y devuelve (token, cabecera Set-Cookie)."""
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
+    expires = (datetime.now(timezone.utc)
+               + timedelta(days=SESSION_DAYS)).isoformat()
+    db.execute('DELETE FROM sessions WHERE expires<?', (now(),))
+    db.execute('INSERT INTO sessions VALUES (?,?,?,?)',
+               (token_hash, user_id, now(), expires))
+    return token, _cookie_header(token, SESSION_DAYS * 86400)
+
+
+def _user_from_headers(h):
+    """Usuario de la sesión (cookie) o None. Vale en local y en Vercel."""
+    try:
+        cookie = h.get('cookie', '')
+        token = None
+        for part in cookie.split(';'):
+            part = part.strip()
+            if part.startswith('session='):
+                token = part[len('session='):]
+                break
+        if not token:
+            return None
+        token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
+        with store.connect() as db:
+            row = db.execute('SELECT * FROM sessions WHERE token=?',
+                             (token_hash,)).fetchone()
+            if not row or row['expires'] < now():
+                return None
+            user = db.execute(
+                'SELECT id, username, email FROM users WHERE id=?',
+                (row['user_id'],)).fetchone()
+            return dict(user) if user else None
+    except Exception:
+        return None
+
+
+def _public_user(user):
+    return {'id': user['id'], 'username': user['username'],
+            'email': user['email']}
 
 
 def critical_labels(plan):
@@ -170,6 +256,99 @@ def _route(method, path, headers, body):
         with store.connect() as db:
             db.execute('SELECT 1')
         return 200, {'status': 'ok', 'app': 'OptiMezclas'}, JSON, None
+    if path.startswith('/api/auth/'):
+        # Rutas de cuentas. Las que crean sesión devuelven una tupla de 5
+        # (con cabeceras Set-Cookie); handle() normaliza el resto a 5.
+        if method == 'POST' and path == '/api/auth/register':
+            data = _parse_body(body)
+            username = str(data.get('username', '')).strip()
+            email = str(data.get('email', '')).strip().lower()
+            password = data.get('password', '')
+            if not username or not email or not password:
+                return 400, {'error': 'Faltan datos: usuario, correo y '
+                                       'contraseña.'}, JSON, None, None
+            if not _USERNAME_RE.match(username):
+                return 400, {'error': 'El nombre de usuario debe tener '
+                                       'entre 3 y 20 caracteres (letras, '
+                                       'números y guion bajo).'}, JSON, None, None
+            if not _EMAIL_RE.match(email):
+                return 400, {'error': 'Escribe un correo válido.'}, \
+                    JSON, None, None
+            if not isinstance(password, str) or len(password) < 8:
+                return 400, {'error': 'La contraseña debe tener al menos '
+                                       '8 caracteres.'}, JSON, None, None
+            with store.connect() as db:
+                if db.execute('SELECT id FROM users WHERE username=?',
+                              (username,)).fetchone():
+                    return 409, {'error': 'Ese nombre de usuario ya está '
+                                           'en uso.'}, JSON, None, None
+                if db.execute('SELECT id FROM users WHERE email=?',
+                              (email,)).fetchone():
+                    return 409, {'error': 'Ese correo ya tiene una '
+                                           'cuenta.'}, JSON, None, None
+                uid = uuid.uuid4().hex
+                db.execute('INSERT INTO users VALUES (?,?,?,?,?)',
+                           (uid, username, email, _hash_password(password),
+                            now()))
+                # El primer usuario reclama los datos de antes del login
+                # (la cuenta de demostración, supersu).
+                n = db.execute(
+                    'SELECT COUNT(*) AS n FROM users').fetchone()['n']
+                if n == 1:
+                    db.execute('UPDATE scenarios SET user_id=? '
+                               'WHERE user_id IS NULL', (uid,))
+                    db.execute('UPDATE runs SET user_id=? '
+                               'WHERE user_id IS NULL', (uid,))
+                # Cada cuenta nueva empieza con el caso base.
+                s = default_scenario()
+                db.execute('INSERT INTO scenarios VALUES (?,?,?,?,?)',
+                           (uuid.uuid4().hex, s['name'], now(),
+                            json.dumps(s), uid))
+                token, headers = _new_session(db, uid)
+            return 201, {'user': {'id': uid, 'username': username,
+                                  'email': email}}, JSON, None, headers
+        if method == 'POST' and path == '/api/auth/login':
+            data = _parse_body(body)
+            login = str(data.get('login', '')).strip()
+            password = data.get('password', '')
+            if not login or not password:
+                return 400, {'error': 'Escribe tu usuario o correo y tu '
+                                       'contraseña.'}, JSON, None, None
+            with store.connect() as db:
+                user = db.execute(
+                    'SELECT * FROM users WHERE username=? OR email=?',
+                    (login, login.lower())).fetchone()
+            if not user or not _check_password(password,
+                                               user['password_hash']):
+                return 401, {'error': 'Usuario o contraseña '
+                                       'incorrectos.'}, JSON, None, None
+            with store.connect() as db:
+                token, headers = _new_session(db, user['id'])
+            return 200, {'user': _public_user(user)}, JSON, None, headers
+        if method == 'POST' and path == '/api/auth/logout':
+            token = None
+            for part in h.get('cookie', '').split(';'):
+                part = part.strip()
+                if part.startswith('session='):
+                    token = part[len('session='):]
+            if token:
+                with store.connect() as db:
+                    db.execute(
+                        'DELETE FROM sessions WHERE token=?',
+                        (hashlib.sha256(token.encode('utf-8')).hexdigest(),))
+            return 200, {'ok': True}, JSON, None, _clear_cookie_header()
+        if method == 'GET' and path == '/api/auth/me':
+            me = _user_from_headers(h)
+            if not me:
+                return 401, {'error': 'Inicia sesión para continuar.'}, \
+                    JSON, None, None
+            return 200, {'user': me}, JSON, None, None
+        return 404, {'error': 'Ruta no encontrada.'}, JSON, None, None
+    # Todo lo demás requiere sesión: cada usuario solo ve sus edificios
+    # y sus experimentos.
+    user = _user_from_headers(h)
+    if not user:
+        return 401, {'error': 'Inicia sesión para continuar.'}, JSON, None
     if method == 'GET' and path == '/api/default':
         return 200, default_scenario(), JSON, None
     if method == 'POST' and path == '/api/validate':
@@ -180,20 +359,23 @@ def _route(method, path, headers, body):
             with store.connect() as db:
                 rows = [dict(r) for r in db.execute(
                     'SELECT id,name,updated FROM scenarios '
-                    'ORDER BY updated DESC')]
+                    'WHERE user_id=? ORDER BY updated DESC',
+                    (user['id'],))]
             return 200, rows, JSON, None
         if method == 'POST':
             s = validate(_parse_body(body))
             sid = uuid.uuid4().hex
             with store.connect() as db:
-                db.execute('INSERT INTO scenarios VALUES (?,?,?,?)',
-                           (sid, s['name'], now(), json.dumps(s)))
+                db.execute('INSERT INTO scenarios VALUES (?,?,?,?,?)',
+                           (sid, s['name'], now(), json.dumps(s),
+                            user['id']))
             return 201, {'id': sid}, JSON, None
     if len(parts) == 3 and parts[:2] == ['api', 'scenarios']:
         sid = parts[2]
         with store.connect() as db:
             row = db.execute(
-                'SELECT * FROM scenarios WHERE id=?', (sid,)).fetchone()
+                'SELECT * FROM scenarios WHERE id=? AND user_id=?',
+                (sid, user['id'])).fetchone()
             if not row:
                 return 404, {'error': 'Escenario inexistente.'}, JSON, None
             if method == 'GET':
@@ -202,18 +384,21 @@ def _route(method, path, headers, body):
             if method == 'PUT':
                 s = validate(_parse_body(body))
                 db.execute('UPDATE scenarios SET name=?,updated=?,data=? '
-                           'WHERE id=?',
-                           (s['name'], now(), json.dumps(s), sid))
+                           'WHERE id=? AND user_id=?',
+                           (s['name'], now(), json.dumps(s), sid,
+                            user['id']))
                 return 200, {'id': sid}, JSON, None
             if method == 'DELETE':
-                db.execute('DELETE FROM scenarios WHERE id=?', (sid,))
+                db.execute('DELETE FROM scenarios WHERE id=? AND user_id=?',
+                           (sid, user['id']))
                 return 200, {'deleted': True}, JSON, None
     if path == '/api/runs':
         if method == 'GET':
             with store.connect() as db:
                 rows = []
                 for row in db.execute(
-                        'SELECT * FROM runs ORDER BY created DESC LIMIT 100'):
+                        'SELECT * FROM runs WHERE user_id=? '
+                        'ORDER BY created DESC LIMIT 100', (user['id'],)):
                     r = dict(row)
                     result = json.loads(r.pop('result')) if r['result'] else None
                     scenario = json.loads(r.pop('scenario'))
@@ -241,7 +426,8 @@ def _route(method, path, headers, body):
                 with store.connect() as db:
                     for row in db.execute(
                             "SELECT id,scenario FROM runs "
-                            "WHERE status='completed'"):
+                            "WHERE status='completed' AND user_id=?",
+                            (user['id'],)):
                         if json.loads(row['scenario']) == s:
                             return 200, {'id': row['id'],
                                          'duplicate': True}, JSON, None
@@ -250,10 +436,10 @@ def _route(method, path, headers, body):
                 if not SYNC_RUNS:
                     CANCEL.clear()
                 with store.connect() as db:
-                    db.execute('INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?)',
+                    db.execute('INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?)',
                                (rid, s['name'], now(), 'running', 0,
                                 s['ga']['generations'], json.dumps(s),
-                                None, None))
+                                None, None, user['id']))
                 if not SYNC_RUNS:
                     threading.Thread(target=_worker, args=(rid, s),
                                      daemon=True).start()
@@ -265,7 +451,8 @@ def _route(method, path, headers, body):
         rid = parts[2]
         with store.connect() as db:
             row = db.execute(
-                'SELECT * FROM runs WHERE id=?', (rid,)).fetchone()
+                'SELECT * FROM runs WHERE id=? AND user_id=?',
+                (rid, user['id'])).fetchone()
         if not row:
             return 404, {'error': 'Experimento inexistente.'}, JSON, None
         r = dict(row)
@@ -321,12 +508,18 @@ def _route(method, path, headers, body):
 
 def handle(method, path, headers, body):
     """Punto de entrada único. headers: mapping (o Message de http.server).
-    body: bytes del cuerpo o None."""
+    body: bytes del cuerpo o None. Devuelve
+    (status, payload, content_type, filename, extra_headers): las rutas
+    de cuentas que crean sesión ponen ahí el Set-Cookie."""
     try:
-        return _route(method, path, headers, body)
+        out = _route(method, path, headers, body)
+        if len(out) == 4:
+            status, payload, ctype, filename = out
+            return status, payload, ctype, filename, None
+        return out
     except (ValidationError, ValueError, KeyError, TypeError) as e:
-        return 400, {'error': str(e)}, JSON, None
+        return 400, {'error': str(e)}, JSON, None, None
     except Exception:
         logging.exception('Fallo de API')
         return 500, {'error': 'Error interno del servidor. '
-                              'Consulta sus registros.'}, JSON, None
+                              'Consulta sus registros.'}, JSON, None, None
