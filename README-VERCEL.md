@@ -71,7 +71,18 @@ El script entra con esa cuenta (o la crea si no existe, con el correo
   menos, pero un escenario mucho más grande podría pasarse. Si eso pasa,
   el experimento queda como "interrumpido" y se puede reintentar.
 
-## Si Vercel rechaza la versión de Python
+## El front lo sirven las propias funciones
+
+No hay despliegue aparte del front: es el mismo proyecto y el mismo
+despliegue. Pero ojo: en este proyecto Vercel invoca una función para
+cualquier ruta (`/`, `/app.js`, incluso `/noexiste`), así que los
+`rewrites` de `vercel.json` nunca sirvieron el estático — todo llegaba
+a `core.handle` y la puerta de sesión devolvía 401 con el JSON de
+"Inicia sesión para continuar." Por eso `app/vercel_adapter.py` sirve
+el front él mismo (`/`, `/app.js`, `/styles.css`, igual que el
+servidor local) y `vercel.json` ya no trae `rewrites`. Si la interfaz
+no carga en la web, revisa primero que el adaptador sirva esos tres
+archivos (probar en local con `make_handler()` en un puerto aparte).
 
 El 2026-12-02 el primer despliegue falló con `Error:
 [invalid_function_runtime] Function Runtimes must have a valid version`:

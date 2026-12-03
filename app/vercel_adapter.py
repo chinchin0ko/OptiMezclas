@@ -13,6 +13,7 @@ app/core.py, así que la web se comporta igual que el servidor local.
 """
 import json
 import logging
+import os
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -21,6 +22,8 @@ from . import core
 CSP = ("default-src 'self'; style-src 'self' 'unsafe-inline'; "
        "script-src 'self'; img-src 'self' data:; connect-src 'self'; "
        "frame-ancestors 'none'; base-uri 'self'")
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          'static')
 
 
 def make_handler():
@@ -73,6 +76,27 @@ def make_handler():
         def dispatch(self, method):
             try:
                 path = urlparse(self.path).path
+                if method == 'GET' and not path.startswith('/api/'):
+                    # El front lo sirve la propia función, igual que el
+                    # servidor local: en este proyecto Vercel invoca una
+                    # función para cualquier ruta (los rewrites de
+                    # vercel.json no sirvieron el estático, todo llegaba
+                    # a core.handle y la puerta de sesión devolvía 401).
+                    names = {'/': 'index.html', '/app.js': 'app.js',
+                             '/styles.css': 'styles.css',
+                             '/app/static/index.html': 'index.html',
+                             '/app/static/app.js': 'app.js',
+                             '/app/static/styles.css': 'styles.css'}
+                    if path in names:
+                        types = {'.html': 'text/html',
+                                 '.js': 'text/javascript',
+                                 '.css': 'text/css'}
+                        f = os.path.join(STATIC_DIR, names[path])
+                        with open(f, 'rb') as fh:
+                            return self.send(
+                                200, fh.read(),
+                                types[os.path.splitext(f)[1]]
+                                + '; charset=utf-8')
                 body = self.read_body() if method in ('POST', 'PUT') else None
                 status, payload, ctype, filename, extra = core.handle(
                     method, path, self.headers, body)
