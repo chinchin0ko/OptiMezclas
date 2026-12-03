@@ -198,9 +198,9 @@ function authView(){
       <button role="tab" class="tab ${reg?'active':''}" data-action="auth-tab" data-mode="register" aria-selected="${reg}">Crear cuenta</button>
     </div>
     <form id="auth-form" novalidate>
-      ${reg?`<div class="field"><label for="auth-username">Nombre de usuario</label><input id="auth-username" name="username" autocomplete="username" placeholder="supersu" required><small>De 3 a 20 caracteres: letras, números y guion bajo.</small></div>
+      ${reg?`<div class="field"><label for="auth-username">Nombre de usuario</label><input id="auth-username" name="username" autocomplete="username" placeholder="tu_usuario" required><small>De 3 a 20 caracteres: letras, números y guion bajo.</small></div>
       <div class="field"><label for="auth-email">Correo</label><input id="auth-email" name="email" type="email" autocomplete="email" placeholder="tu@correo.mx" required></div>`
-      :`<div class="field"><label for="auth-login">Usuario o correo</label><input id="auth-login" name="login" autocomplete="username" placeholder="supersu o tu@correo.mx" required></div>`}
+      :`<div class="field"><label for="auth-login">Usuario o correo</label><input id="auth-login" name="login" autocomplete="username" placeholder="tu usuario o tu@correo.mx" required></div>`}
       <div class="field"><label for="auth-password">Contraseña</label><input id="auth-password" name="password" type="password" autocomplete="${reg?'new-password':'current-password'}" placeholder="Mínimo 8 caracteres" required></div>
       ${reg?`<div class="field"><label for="auth-password2">Repite la contraseña</label><input id="auth-password2" name="password2" type="password" autocomplete="new-password" placeholder="La misma contraseña" required></div>`:''}
       <p class="modal-error" id="auth-error" aria-live="polite"></p>
