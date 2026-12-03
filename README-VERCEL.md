@@ -73,8 +73,12 @@ El script entra con esa cuenta (o la crea si no existe, con el correo
 
 ## Si Vercel rechaza la versión de Python
 
-`vercel.json` fija `python3.12`. Si el despliegue se queja de la versión,
-quita el `"runtime": "python3.12"` de `vercel.json` y deja que Vercel use
+El 2026-12-02 el primer despliegue falló con `Error:
+[invalid_function_runtime] Function Runtimes must have a valid version`:
+el `"runtime": "python3.12"` en `vercel.json` no es un formato válido
+para Vercel. Se quitó de `vercel.json` (Vercel detecta solo los `.py`
+de `api/`) y la versión quedó fijada en `runtime.txt` (`3.12.x`). Si
+Vercel se volviera a quejar, quita también `runtime.txt` y deja que use
 su versión por defecto (el código no usa nada de 3.13, solo stdlib).
 
 ## Desarrollo local (sin cambios)
