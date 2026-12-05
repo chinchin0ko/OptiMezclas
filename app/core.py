@@ -187,14 +187,20 @@ def _run_inline(rid, s):
 
     Se llama DESPUÉS de soltar LOCK (quien llama ya dejó ACTIVE=rid);
     por eso el finally puede tomar LOCK sin bloquearse.
+
+    El progreso y la cancelación NO tocan la base de datos en este
+    modo: el optimizador los consulta una vez por individuo evaluado
+    (2000 veces por experimento) y en Vercel cada consulta abre una
+    conexión nueva a Postgres, lo que colgaba la petición más de 60 s
+    y tumbaba la siembra. El front web no muestra el progreso
+    intermedio de todos modos (consulta el resultado cuando el POST
+    responde) y _finish_run deja el progreso final guardado; la
+    cancelación en la web queda como antes (la petición de cancelar
+    marca el experimento y _finish_run no pisa ese estado).
     """
     try:
-        def progress(current, total, _):
-            with store.connect() as db:
-                db.execute('UPDATE runs SET progress=? WHERE id=?',
-                           (current, rid))
-
-        result = optimize(s, progress, lambda: _cancel_requested(rid))
+        result = optimize(s, lambda *args: None,
+                          lambda: CANCEL.is_set() and ACTIVE == rid)
         _finish_run(rid, result)
     except Exception:
         logging.exception('Fallo del optimizador')
@@ -438,8 +444,10 @@ def _route(method, path, headers, body):
                                          'duplicate': True}, JSON, None
                 rid = uuid.uuid4().hex
                 ACTIVE = rid
-                if not SYNC_RUNS:
-                    CANCEL.clear()
+                # En los dos modos: un experimento nuevo empieza sin
+                # cancelación pedida (en modo síncrono un CANCEL viejo
+                # de un contenedor caliente lo cancelaría al instante).
+                CANCEL.clear()
                 with store.connect() as db:
                     db.execute('INSERT INTO runs VALUES (?,?,?,?,?,?,?,?,?,?)',
                                (rid, s['name'], now(), 'running', 0,

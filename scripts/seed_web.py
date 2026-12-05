@@ -37,10 +37,14 @@ def call(base, path, method='GET', data=None):
         body = json.dumps(data).encode()
         req.add_header('Content-Type', 'application/json')
     try:
-        with OPENER.open(req, data=body, timeout=60) as res:
+        with OPENER.open(req, data=body, timeout=120) as res:
             return res.status, json.loads(res.read() or b'null')
     except urllib.error.HTTPError as e:
         return e.code, json.loads(e.read() or b'null')
+    except (TimeoutError, urllib.error.URLError) as e:
+        # Sin respuesta (p. ej. la ejecución tardó más que el
+        # timeout): no tumbar la siembra, el llamador decide.
+        return 0, {'error': str(e)}
 
 
 def authenticate(base, user, password, email):
@@ -114,6 +118,11 @@ def main():
                 time.sleep(4)
                 continue
             break
+        if status == 0:
+            print(f"  {fixture.stem}: sin respuesta en 120 s (puede que "
+                  f"se haya completado en el servidor); vuelve a correr "
+                  f"el seed para verificarlo")
+            continue
         if status == 200 and out.get('duplicate'):
             print(f"  {fixture.stem}: ya existía ({out['id'][:8]})")
             continue

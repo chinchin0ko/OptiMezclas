@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from http.server import ThreadingHTTPServer
-from app import server, store
+from app import core, server, store
 from app.model import default_scenario
 
 class APITests(unittest.TestCase):
@@ -66,6 +66,21 @@ class APITests(unittest.TestCase):
         code,export,headers=self.request('/api/runs/'+rid+'/export.json');self.assertEqual(code,200);self.assertEqual(export,r);self.assertIn('attachment',headers['Content-Disposition'])
         code,csv,_=self.request('/api/runs/'+rid+'/export.csv');self.assertEqual(code,200);self.assertIn('asignacion',csv);self.assertIn('resumen',csv)
         listed=self.request('/api/runs')[1];self.assertEqual(listed[0]['id'],rid);self.assertTrue(listed[0]['summary'])
+    def test_run_sync_mode_completes_inline(self):
+        # Modo Vercel: el POST corre el optimizador en la misma llamada
+        # (sin progreso/cancelación contra la base de datos) y al
+        # responder el experimento ya está completado.
+        old=core.SYNC_RUNS;core.SYNC_RUNS=True
+        try:
+            s=default_scenario();s['name']='Prueba modo sincrono';s['ga']['generations']=5
+            for _ in range(20):
+                code,data,_=self.request('/api/runs','POST',s)
+                if code!=409:break
+                time.sleep(0.5)
+            self.assertEqual(code,202);rid=data['id']
+            r=self.request('/api/runs/'+rid)[1];self.assertEqual(r['status'],'completed');self.assertTrue(r['result']['plans'])
+        finally:
+            core.SYNC_RUNS=old
 
 class AuthTests(unittest.TestCase):
     """Cuentas: registro, login, sesiones y aislamiento por usuario."""
