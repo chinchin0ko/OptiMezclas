@@ -41,8 +41,8 @@ contraseña: si se pierde, hay que crear otra cuenta.
 - **Sembrar los casos en una cuenta** (ver abajo) se hace con el usuario
   y la contraseña de esa cuenta.
 
-La base web empieza vacía. Para cargar los 8 escenarios (caso base, UD3,
-UD4 y los 5 casos variados) y ejecutar sus experimentos en la cuenta de
+La base web empieza vacía. Para cargar los 6 escenarios (caso base
+y los 5 casos variados) y ejecutar sus experimentos en la cuenta de
 demostración, corre desde la raíz del proyecto (la contraseña va con la
 variable, para no dejarla en el historial):
 
@@ -67,7 +67,7 @@ El script entra con esa cuenta (o la crea si no existe, con el correo
 - **Un experimento a la vez por instancia**: si dos personas ejecutan a la
   vez, la segunda recibe un 409 ("Ya hay un experimento en ejecución") y
   debe esperar unos segundos.
-- **Límite de 10 s por llamada** (plan Hobby): los 8 casos tardan 3 s o
+- **Límite de 10 s por llamada** (plan Hobby): los 6 casos tardan 3 s o
   menos, pero un escenario mucho más grande podría pasarse. Si eso pasa,
   el experimento queda como "interrumpido" y se puede reintentar.
 

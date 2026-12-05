@@ -66,6 +66,29 @@ class APITests(unittest.TestCase):
         code,export,headers=self.request('/api/runs/'+rid+'/export.json');self.assertEqual(code,200);self.assertEqual(export,r);self.assertIn('attachment',headers['Content-Disposition'])
         code,csv,_=self.request('/api/runs/'+rid+'/export.csv');self.assertEqual(code,200);self.assertIn('asignacion',csv);self.assertIn('resumen',csv)
         listed=self.request('/api/runs')[1];self.assertEqual(listed[0]['id'],rid);self.assertTrue(listed[0]['summary'])
+    def test_delete_scenario_removes_its_runs(self):
+        # Borrar un escenario borra también sus experimentos,
+        # incluidas las variantes ("Nombre · ...").
+        s=default_scenario();s['name']='Prueba borrar';s['ga']['generations']=5
+        code,data,_=self.request('/api/scenarios','POST',s);self.assertEqual(code,201);sid=data['id']
+        code,data,_=self.request('/api/runs','POST',s);self.assertEqual(code,202)
+        s2=dict(s);s2['name']='Prueba borrar · sin reaprovechamiento';s2['reuse']=False
+        for _ in range(20):
+            code,data,_=self.request('/api/runs','POST',s2)
+            if code!=409:break
+            time.sleep(0.5)
+        self.assertEqual(code,202)
+        for _ in range(20):
+            rows=self.request('/api/runs')[1]
+            done={r['name'] for r in rows if r['status']=='completed'}
+            if {'Prueba borrar','Prueba borrar · sin reaprovechamiento'}<=done:
+                break
+            time.sleep(0.5)
+        self.assertEqual(self.request('/api/scenarios/'+sid,'DELETE')[0],200)
+        self.assertEqual(self.request('/api/scenarios/'+sid)[0],404)
+        names=[r['name'] for r in self.request('/api/runs')[1]]
+        self.assertNotIn('Prueba borrar',names)
+        self.assertNotIn('Prueba borrar · sin reaprovechamiento',names)
     def test_run_sync_mode_completes_inline(self):
         # Modo Vercel: el POST corre el optimizador en la misma llamada
         # (sin progreso/cancelación contra la base de datos) y al

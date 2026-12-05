@@ -400,8 +400,16 @@ def _route(method, path, headers, body):
                             user['id']))
                 return 200, {'id': sid}, JSON, None
             if method == 'DELETE':
+                name = json.loads(row['data'])['name']
                 db.execute('DELETE FROM scenarios WHERE id=? AND user_id=?',
                            (sid, user['id']))
+                # Borrar también sus experimentos, incluidas las
+                # variantes ("Nombre · ...") que guardan el mismo
+                # escenario modificado; si no quedarían huérfanos en
+                # Comparar e Historial.
+                db.execute("DELETE FROM runs WHERE user_id=? AND "
+                           "(name=? OR name LIKE ?)",
+                           (user['id'], name, name + ' ·%'))
                 return 200, {'deleted': True}, JSON, None
     if path == '/api/runs':
         if method == 'GET':

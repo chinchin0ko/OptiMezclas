@@ -1,4 +1,4 @@
-"""Siembra los 8 escenarios y sus experimentos en una instancia de
+"""Siembra los 6 escenarios y sus experimentos en una instancia de
 OptiMezclas, local o en Vercel. Solo usa la stdlib.
 
 Uso:
@@ -9,7 +9,7 @@ Uso:
 
 La siembra se hace dentro de una cuenta: el script entra con el usuario
 dado (o lo crea si no existe, con el correo dado o <usuario>@optimezclas
-.local) y los 8 casos quedan en esa cuenta. La contraseña también se
+.local) y los 6 casos quedan en esa cuenta. La contraseña también se
 puede pasar con la variable OPTIMEZCLAS_PASSWORD.
 
 Por cada fixture en seed/scenarios/*.json: crea el escenario y ejecuta el
