@@ -18,6 +18,7 @@ copia local). Si el escenario ya existe en esa cuenta (mismo nombre) o
 el experimento ya existe (misma semilla y mismos datos), no se duplica.
 """
 import argparse
+import http.client
 import http.cookiejar
 import json
 import os
@@ -31,20 +32,28 @@ OPENER = None
 
 
 def call(base, path, method='GET', data=None):
+    """Una llamada a la API. Los errores de conexión (la conexión se
+    corta a veces entre la VM y Vercel) se reintentan: una respuesta
+    HTTP, aunque sea de error, no se reintenta."""
     req = urllib.request.Request(base + path, method=method)
     body = None
     if data is not None:
         body = json.dumps(data).encode()
         req.add_header('Content-Type', 'application/json')
-    try:
-        with OPENER.open(req, data=body, timeout=120) as res:
-            return res.status, json.loads(res.read() or b'null')
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read() or b'null')
-    except (TimeoutError, urllib.error.URLError) as e:
-        # Sin respuesta (p. ej. la ejecución tardó más que el
-        # timeout): no tumbar la siembra, el llamador decide.
-        return 0, {'error': str(e)}
+    last = (0, {'error': 'sin respuesta'})
+    for attempt in range(3):
+        try:
+            with OPENER.open(req, data=body, timeout=120) as res:
+                return res.status, json.loads(res.read() or b'null')
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b'null')
+        except (TimeoutError, urllib.error.URLError,
+                http.client.HTTPException) as e:
+            # Sin respuesta o respuesta cortada: reintentar, el
+            # servidor puede haber completado la operación.
+            last = (0, {'error': str(e)})
+            time.sleep(2)
+    return last
 
 
 def authenticate(base, user, password, email):
