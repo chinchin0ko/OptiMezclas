@@ -40,13 +40,14 @@ def layout(s):
     result={}; offset=0
     for a in s['activities']:
         slots=0 if a['kind']=='soporte' or a['status']=='terminada' else math.ceil(2*a['demand']/s['mixer']['min'])+2
-        result[a['id']]=(offset,slots); offset+=1+slots*5
+        result[a['id']]=(offset,slots); offset+=1+slots*6
     return result,offset
 
-
+ #Convierte un gen en una elección
 def choose(items,g): return items[min(len(items)-1,int(max(0,min(1,g))*len(items)))]
 
 
+ #
 def decode(s,genome,positions,scales):
     graph=Graph(); acts={a['id']:a for a in s['activities']}; pending=set(acts); scheduled={}
     materials={m['id']:m for m in s['materials']}; used={m:0.0 for m in materials}
@@ -70,14 +71,17 @@ def decode(s,genome,positions,scales):
         offset,slots=positions[aid]
         for slot in range(slots):
             if remaining<EPS: break
-            gm,gr,gq,gx,gt=genome[offset+1+slot*5:offset+6+slot*5]
+            gm,gr,gq,gx,gt,gu=genome[offset+1+slot*6:offset+7+slot*6]
             allowed=[r for r in s['recipes'] if a['kind'] in r['allowed']]
             types=sorted({r['type'] for r in allowed}); typ=choose(types,gm)
             recipe=choose([r for r in allowed if r['type']==typ],gr)
             # x es una preferencia real de asignación (50–100 % de la capacidad disponible).
             fraction=0.5+0.5*gx
             batch=None; volume=0; reuse=False
-            if batches:
+            # gu decide: >=0.5 intenta reutilizar un sobrante compatible;
+            # <0.5 salta el reuso y produce tanda nueva. Si la tanda nueva
+            # es inviable, el individuo se descarta (no se vuelve al reuso).
+            if batches and gu>=0.5:
                 for b in sorted(batches,key=lambda b:(b['expires'],b['id'])):
                     r=recipes[b['recipe']]
                     if not s['reuse'] and b['owner']!=aid: continue
@@ -184,7 +188,47 @@ def audit(s,p):
     if abs(cost-p['metrics']['cost'])>EPS: errors.append('Costo duplicado o incorrecto')
     if abs(p['metrics']['produced']-p['metrics']['demand']-p['metrics']['waste'])>EPS: errors.append('Balance global')
     if abs(p['metrics']['delay']-max(0,p['metrics']['finish']-s['target']))>EPS: errors.append('Retraso')
-    return dict(valid=not errors,errors=errors,checks=['Precedencias y esperas','Demanda completa','Compatibilidad autorizada','Vida útil hasta fin de aplicación','Capacidad e incrementos','Horario y exclusión de mezcladora','Disponibilidad de cuadrillas','Inventario','Conservación de volumen','Sobrantes contabilizados una vez','Retraso respecto al objetivo'])
+    # --- Recomputaciones independientes (P2 auditoría) ---
+    nodes={n['id']:n for n in p['graph']}
+    # 1. Terminación: máximo fin entre actividades y tandas.
+    finish=max([a['end'] for a in acts.values()]+[b['end'] for b in batches.values()],default=0)
+    if abs(finish-p['metrics']['finish'])>EPS: errors.append('Terminación recomputada')
+    # 2. Fin de cada actividad: máximo fin de sus asignaciones (soporte:
+    # habilitación + duración; terminada: su habilitación).
+    for aid,a in acts.items():
+        own=[x for x in p['allocations'] if x['activity']==aid]
+        if own: expected=max(x['end'] for x in own)
+        else:
+            ready=max([acts[p]['end']+acts[p]['wait'] for p in a['predecessors']],default=0)
+            expected=ready+(0 if a['status']=='terminada' or original[aid]['kind']!='soporte' else original[aid]['duration'])
+        if abs(expected-a['end'])>EPS: errors.append('Fin de actividad: '+aid)
+    # 3. Desperdicio y producción desde las tandas.
+    produced=sum(b['volume'] for b in batches.values())
+    waste=sum(b['volume']-sum(x['volume'] for x in p['allocations'] if x['batch']==b['id']) for b in batches.values())
+    if abs(produced-p['metrics']['produced'])>EPS: errors.append('Producción recomputada')
+    if abs(waste-p['metrics']['waste'])>EPS: errors.append('Desperdicio recomputado')
+    # 4. La receta de cada asignación es la de su tanda.
+    for x in p['allocations']:
+        if x['recipe']!=batches[x['batch']]['recipe']: errors.append('Receta de asignación: '+x['batch'])
+    # 5. Orden y traslados por tanda.
+    for b in batches.values():
+        seq=sorted([x for x in p['allocations'] if x['batch']==b['id']],key=lambda x:x['start'])
+        if seq and seq[0]['start']<b['end']+s['transfer']-EPS: errors.append('Traslado por tanda: '+b['id'])
+        if any(y['start']<x['end']+s['transfer']-EPS for x,y in zip(seq,seq[1:])): errors.append('Traslado por tanda: '+b['id'])
+    # 6. Precedencia por fragmento: cada asignación empieza después de la
+    # habilitación de su actividad (predecesoras + esperas).
+    for x in p['allocations']:
+        a=acts[x['activity']]
+        ready=max([acts[p]['end']+acts[p]['wait'] for p in a['predecessors']],default=0)
+        if x['start']<ready-EPS: errors.append('Precedencia por fragmento: '+x['activity'])
+    # 7. Coherencia con el grafo exportado.
+    for x in p['allocations']:
+        n=nodes.get(x['node'])
+        if not n or abs(n['start']-x['start'])>EPS or abs(n['end']-x['end'])>EPS: errors.append('Grafo: asignación '+x['activity'])
+    for b in batches.values():
+        n=nodes.get(b['node'])
+        if not n or abs(n['start']-b['start'])>EPS or abs(n['end']-b['end'])>EPS: errors.append('Grafo: tanda '+b['id'])
+    return dict(valid=not errors,errors=errors,checks=['Precedencias y esperas','Demanda completa','Compatibilidad autorizada','Vida útil hasta fin de aplicación','Capacidad e incrementos','Horario y exclusión de mezcladora','Disponibilidad de cuadrillas','Inventario','Conservación de volumen','Sobrantes contabilizados una vez','Retraso respecto al objetivo','Terminación recomputada','Fin de actividad recomputado','Desperdicio y producción recomputados','Receta de asignación igual a la de su tanda','Orden y traslados por tanda','Precedencia por fragmento','Coherencia con el grafo exportado'])
 
 
 def optimize(s,progress=lambda *args:None,cancel=lambda:False):
@@ -199,7 +243,7 @@ def optimize(s,progress=lambda *args:None,cancel=lambda:False):
         for a in s['activities']:
             offset,slots=positions[a['id']]
             for slot in range(slots):
-                individual[offset+1+slot*5:offset+6+slot*5]=[(idx%3)/3, (idx%2)*0.75, [0,0.3,0.6,1][idx%4],1,0]
+                individual[offset+1+slot*6:offset+7+slot*6]=[(idx%3)/3, (idx%2)*0.75, [0,0.3,0.6,1][idx%4],1,0, 1.0 if idx%2==0 else 0.0]
     archive={}; history=[]; reasons=Counter(); evaluated=0
     def signature(p):
         # Dos planes son "distintos" solo si cambian las decisiones, no si

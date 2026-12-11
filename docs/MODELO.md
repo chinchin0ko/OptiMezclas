@@ -2,7 +2,7 @@
 
 ## Representación y genes
 
-El cromosoma es un vector de reales en `[0,1]`. Cada actividad tiene una prioridad `p`. Cada actividad pendiente con mortero reserva `ceil(2 × demanda / capacidad_mínima) + 2` ranuras de cinco genes; las ranuras no utilizadas no producen tandas.
+El cromosoma es un vector de reales en `[0,1]`. Cada actividad tiene una prioridad `p`. Cada actividad pendiente con mortero reserva `ceil(2 × demanda / capacidad_mínima) + 2` ranuras de seis genes; las ranuras no utilizadas no producen tandas. El genoma del caso base tiene 298 genes (4 soportes + 6 prioridades + 48 ranuras × 6).
 
 | Gen | Decodificación |
 | --- | --- |
@@ -12,10 +12,11 @@ El cromosoma es un vector de reales en `[0,1]`. Cada actividad tiene una priorid
 | `q[k]` | Selecciona `mínimo + floor(g × niveles) × incremento`, saturado al nivel máximo. Se limita al volumen cuantizado necesario para la demanda pendiente. |
 | `gx` | Preferencia de fracción de asignación: aplica una fracción `0.5 + 0.5g` del menor entre volumen disponible y demanda pendiente. El fragmento final se completa. **No es la variable `x[k,j]` del formulario**: los litros asignados por actividad y tanda (`x[k,j]` efectivos) son **salidas derivadas** del decodificador, no variables que el AG controle directamente. |
 | `gt` | Preferencia de demora de preparación: `g × demora_máxima` desde la habilitación de la actividad, ajustada por disponibilidad y secuencia de mezcladora. **No es el instante `t[k]` del formulario**: la hora efectiva de inicio de cada preparación es una **salida derivada** (precedencias, recursos y demora), no una variable libre. |
+| `gu` | Preferencia de reuso: si `g ≥ 0.5`, la ranura intenta reutilizar primero el sobrante compatible con vencimiento más próximo; si `g < 0.5`, salta el reuso y produce una tanda nueva. Si la tanda nueva es inviable (inventario u horario), el individuo se descarta: la decisión del gen se respeta y no se vuelve al reuso. |
 
-Antes de producir se intenta aprovechar el sobrante compatible con vencimiento más próximo. Una reutilización toma el volumen disponible requerido, reemplaza la elección de receta de esa ranura y no genera una nueva tanda. Los sobrantes de la misma actividad pueden completarla incluso cuando la transferencia entre actividades está desactivada. Las ranuras no constituyen una matriz densa de todas las asignaciones: son una representación acotada y reparada de planes completos, con `x` y `t` efectivos exportados en el resultado.
+Antes de producir, y solo si `gu ≥ 0.5`, se intenta aprovechar el sobrante compatible con vencimiento más próximo. Una reutilización toma el volumen disponible requerido, reemplaza la elección de receta de esa ranura y no genera una nueva tanda. Los sobrantes de la misma actividad pueden completarla incluso cuando la transferencia entre actividades está desactivada. Las ranuras no constituyen una matriz densa de todas las asignaciones: son una representación acotada y reparada de planes completos, con `x` y `t` efectivos exportados en el resultado.
 
-El reaprovechamiento es una política voraz del decodificador, no una decisión del AG: si hay un sobrante compatible y fresco, se usa obligatoriamente (por vencimiento más próximo). El AG no elige entre reutilizar o producir nuevo en esa ranura; influye indirectamente produciendo sobrantes con otras decisiones. En una ranura que reutiliza, los genes `gm`, `gr`, `gq`, `gx` y `gt` son condicionalmente neutros: no cambian la decisión de esa ranura (la receta y el volumen vienen de la tanda reutilizada).
+El reaprovechamiento es una **decisión del AG** (vía `gu`), no una política voraz obligatoria: el algoritmo decide en cada ranura si conviene reutilizar un sobrante compatible o preparar una tanda nueva, y esa decisión afecta los tres objetivos (costo, desperdicio y retraso). La compatibilidad técnica y la caducidad siguen siendo restricciones duras: solo se reutiliza un sobrante compatible con la actividad y cuya ventana de utilización alcance. En una ranura que reutiliza, los genes `gm`, `gr`, `gq`, `gx` y `gt` son condicionalmente neutros: no cambian la decisión de esa ranura (la receta y el volumen vienen de la tanda reutilizada).
 
 ### Módulos y precedencias
 
@@ -84,6 +85,6 @@ La suma de esperas de mezcladora por actividad compara el inicio de cada prepara
 
 ## Auditoría independiente
 
-Antes de devolver los planes, un verificador vuelve a comprobar demandas, precedencias, capacidades, incrementos, horarios, exclusión de mezcladoras y cuadrillas, compatibilidad, ventanas de utilización, duraciones, inventario, balance por tanda y global, costo único y retraso. Una falla aborta el experimento; no se muestra un plan inválido como resultado.
+Antes de devolver los planes, un verificador vuelve a comprobar demandas, precedencias, capacidades, incrementos, horarios, exclusión de mezcladoras y cuadrillas, compatibilidad, ventanas de utilización, duraciones, inventario, balance por tanda y global, costo único y retraso. Además recomputa de forma independiente: la terminación (máximo fin entre actividades y tandas), el fin de cada actividad (máximo fin de sus asignaciones; soporte: habilitación + duración), el desperdicio y la producción (suma por tanda de volumen menos asignado), la receta de cada asignación (debe ser la de su tanda), el orden y los traslados por tanda (la primera asignación empieza después del fin de la tanda + traslado; cada siguiente después del fin de la anterior + traslado), la precedencia por fragmento (cada asignación empieza después de la habilitación de su actividad) y la coherencia con el grafo exportado (los nodos de cada asignación y de cada tanda coinciden con sus inicios y fines). Una falla aborta el experimento; no se muestra un plan inválido como resultado.
 
 Los experimentos guardan una instantánea completa del escenario. Editar un escenario o recuperar uno desde el historial no cambia los resultados de experimentos anteriores.
