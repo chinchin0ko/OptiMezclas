@@ -21,6 +21,22 @@ El reaprovechamiento es una política voraz del decodificador, no una decisión 
 
 Los módulos son sectores constructivos independientes: el modelo **no infiere** precedencias a partir de los nombres o niveles (por ejemplo, un módulo llamado «Nivel 1» no depende automáticamente de los de planta baja). Toda precedencia debe declararse explícitamente en el escenario (`predecessors` de cada actividad). Los nombres de los módulos del caso base («Planta baja», «Nivel 1») son etiquetas del ejemplo, no dependencias estructurales.
 
+## Geometría y demanda estimada
+
+Cada actividad con mortero puede llevar un campo opcional `geometry` con las dimensiones del muro, para estimar su demanda en lugar de escribirla directamente. El soporte no lleva geometría. La demanda (`demand`) sigue siendo el valor autoritativo para el optimizador: la estimación es solo una ayuda para calcularla y siempre se puede sobrescribir.
+
+Campos comunes (metros y m²): `largo` (> 0), `alto` (> 0), `vanos` (≥ 0, por defecto 0: puertas y ventanas que se descuentan). Para block y ladrillo, además (centímetros): `pieza_largo`, `pieza_alto`, `junta` y `espesor` del muro. Para aplanado, además: `espesor` del aplanado en cm.
+
+Fórmulas (`estimate_demand`, en `app/model.py`; `POST /api/estimate`):
+
+- Área bruta = `largo × alto`; área neta = `máx(0, área bruta − vanos)`, que debe ser > 0.
+- **Aplanado:** rendimiento = `espesor × 10` L/m²; demanda = `área neta × rendimiento`.
+- **Block / ladrillo:** paso = `(pieza + junta) / 100` m por lado; piezas por m² = `1 / (paso_largo × paso_alto)`; mortero por pieza = `((pieza_largo + pieza_alto) × junta × espesor) / 1000` L; rendimiento = `piezas por m² × mortero por pieza`; demanda = `área neta × rendimiento`. La demanda se redondea a 1 decimal.
+
+Ejemplo de control: muro de 5 × 3 m con 2 m² de vanos, block de 40 × 20 cm, junta de 1 cm y espesor de 15 cm → área neta 13 m², rendimiento ≈ 10.45 L/m², demanda ≈ 135.9 L.
+
+Estas estimaciones son aproximaciones académicas simplificadas (juntas rectangulares uniformes, sin desperdicio por corte ni rendimientos de obra reales) y **no son especificaciones constructivas**. Los escenarios existentes conservan sus volúmenes de prueba (la geometría es opcional y no cambia ninguna demanda guardada).
+
 ## Programación y material fresco
 
 1. Se elige una actividad topológicamente disponible mediante `p`.

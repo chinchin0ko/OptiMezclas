@@ -31,7 +31,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
-from .model import default_scenario, validate, ValidationError
+from .model import default_scenario, estimate_demand, validate, ValidationError
 from .optimizer import optimize
 from . import store
 
@@ -365,6 +365,13 @@ def _route(method, path, headers, body):
     if method == 'POST' and path == '/api/validate':
         validate(_parse_body(body))
         return 200, {'valid': True}, JSON, None
+    if method == 'POST' and path == '/api/estimate':
+        data = _parse_body(body)
+        if not isinstance(data, dict):
+            raise ValidationError('El cuerpo debe ser un objeto JSON.')
+        out = estimate_demand(data.get('kind'), data.get('geometry'))
+        out['unit'] = 'L'
+        return 200, out, JSON, None
     if path == '/api/scenarios':
         if method == 'GET':
             with store.connect() as db:
