@@ -64,7 +64,7 @@ def decode(s,genome,positions,scales):
             if crews[crew]: edges.append((crews[crew],0))
         base=graph.add('ready:'+aid,edges=edges,label=a['name'],kind='release')
         remaining=0 if a['status']=='terminada' else a['demand']
-        start=base['start']; first=None; last=base['id']; wait=a['wait']; act_alloc=[]; resource_wait=0
+        start=base['start']; first=None; last=base['id']; wait=a['wait']; act_alloc=[]; resource_wait=0; act_recipe=None
         if a['kind']=='soporte':
             last=graph.add('support:'+aid,0 if a['status']=='terminada' else a['duration'],[(base['id'],0)],label=a['name'],kind='support')['id']
         if a['status']=='terminada': wait=0
@@ -75,6 +75,11 @@ def decode(s,genome,positions,scales):
             allowed=[r for r in s['recipes'] if a['kind'] in r['allowed']]
             types=sorted({r['type'] for r in allowed}); typ=choose(types,gm)
             recipe=choose([r for r in allowed if r['type']==typ],gr)
+            # Una sola receta por actividad: la fija el primer fragmento.
+            # En las ranuras siguientes gm/gr no eligen: la tanda nueva
+            # usa la receta fijada y el reuso solo admite sobrantes de
+            # esa receta.
+            if act_recipe is not None: recipe=recipes[act_recipe]
             # x es una preferencia real de asignación (50–100 % de la capacidad disponible).
             fraction=0.5+0.5*gx
             batch=None; volume=0; reuse=False
@@ -84,6 +89,7 @@ def decode(s,genome,positions,scales):
             if batches and gu>=0.5:
                 for b in sorted(batches,key=lambda b:(b['expires'],b['id'])):
                     r=recipes[b['recipe']]
+                    if act_recipe is not None and b['recipe']!=act_recipe: continue
                     if not s['reuse'] and b['owner']!=aid: continue
                     if b['remaining']<EPS or a['kind'] not in r['allowed']: continue
                     v=min(remaining,b['remaining'])
@@ -122,6 +128,7 @@ def decode(s,genome,positions,scales):
             entry=dict(batch=batch['id'],activity=aid,recipe=recipe['id'],volume=volume,start=seg['start'],end=seg['end'],reused=reuse,node=seg['id'])
             allocations.append(entry); act_alloc.append(entry)
             batch['remaining']-=volume; batch['last_node']=seg['id']; remaining-=volume; last=seg['id']
+            if act_recipe is None: act_recipe=recipe['id']
             wait=max(wait,a['wait']*recipe['wait']) if len(act_alloc)>1 else a['wait']*recipe['wait']
         if remaining>EPS: raise Infeasible('Asignación insuficiente')
         end_node=graph.add('end:'+aid,edges=[(last,0)],label=aid,kind='finish')
@@ -157,6 +164,8 @@ def audit(s,p):
     for aid,a in acts.items():
         assigned=sum(x['volume'] for x in p['allocations'] if x['activity']==aid)
         if abs(assigned-a['demand'])>EPS: errors.append('Demanda: '+aid)
+        recs={x['recipe'] for x in p['allocations'] if x['activity']==aid}
+        if len(recs)>1: errors.append('Receta por actividad: '+aid)
         for pred in a['predecessors']:
             if a['start']+EPS<acts[pred]['end']+acts[pred]['wait']: errors.append('Precedencia: '+aid)
     for b in batches.values():
@@ -228,7 +237,7 @@ def audit(s,p):
     for b in batches.values():
         n=nodes.get(b['node'])
         if not n or abs(n['start']-b['start'])>EPS or abs(n['end']-b['end'])>EPS: errors.append('Grafo: tanda '+b['id'])
-    return dict(valid=not errors,errors=errors,checks=['Precedencias y esperas','Demanda completa','Compatibilidad autorizada','Vida útil hasta fin de aplicación','Capacidad e incrementos','Horario y exclusión de mezcladora','Disponibilidad de cuadrillas','Inventario','Conservación de volumen','Sobrantes contabilizados una vez','Retraso respecto al objetivo','Terminación recomputada','Fin de actividad recomputado','Desperdicio y producción recomputados','Receta de asignación igual a la de su tanda','Orden y traslados por tanda','Precedencia por fragmento','Coherencia con el grafo exportado'])
+    return dict(valid=not errors,errors=errors,checks=['Precedencias y esperas','Demanda completa','Compatibilidad autorizada','Vida útil hasta fin de aplicación','Capacidad e incrementos','Horario y exclusión de mezcladora','Disponibilidad de cuadrillas','Inventario','Conservación de volumen','Sobrantes contabilizados una vez','Retraso respecto al objetivo','Terminación recomputada','Fin de actividad recomputado','Desperdicio y producción recomputados','Receta de asignación igual a la de su tanda','Orden y traslados por tanda','Precedencia por fragmento','Coherencia con el grafo exportado','Una sola receta por actividad'])
 
 
 def optimize(s,progress=lambda *args:None,cancel=lambda:False):

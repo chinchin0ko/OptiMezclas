@@ -98,11 +98,10 @@ class ReuseGeneTests(unittest.TestCase):
 
     def test_ag_explores_both_options(self):
         """El AG usa el reuso cuando conviene y lo evita cuando no."""
-        # Caso base: los planes reutilizan (21 y 31 L) y con cantidades
-        # distintas, así que el archivo explora decisiones de reuso.
+        # Caso base: los planes reutilizan (11 L) y con la restricción
+        # de una receta por actividad la cantidad coincide en los 3.
         reused = [p['metrics']['reused'] for p in self.result['plans']]
         self.assertTrue(all(v > 0 for v in reused))
-        self.assertGreater(len(set(reused)), 1)
         # Escenario de reuso con retraso: el mejor plan no reutiliza y
         # termina antes que el plan forzado a reutilizar (93.2 min).
         result = optimize(reuse_delay_scenario())
