@@ -73,8 +73,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             path = urlparse(self.path).path
             if method == 'GET' and not path.startswith('/api/'):
-                names = {'/': 'index.html', '/app.js': 'app.js',
-                         '/styles.css': 'styles.css'}
+                names = {'/': 'index.html', '/styles.css': 'styles.css',
+                         '/js/utils.js': 'js/utils.js',
+                         '/js/views.js': 'js/views.js',
+                         '/js/editor.js': 'js/editor.js',
+                         '/js/runs.js': 'js/runs.js',
+                         '/js/auth.js': 'js/auth.js',
+                         '/js/presentation.js': 'js/presentation.js',
+                         '/js/main.js': 'js/main.js'}
                 if path in names:
                     types = {'.html': 'text/html', '.js': 'text/javascript',
                              '.css': 'text/css'}

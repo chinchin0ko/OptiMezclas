@@ -82,11 +82,24 @@ def make_handler():
                     # función para cualquier ruta (los rewrites de
                     # vercel.json no sirvieron el estático, todo llegaba
                     # a core.handle y la puerta de sesión devolvía 401).
-                    names = {'/': 'index.html', '/app.js': 'app.js',
-                             '/styles.css': 'styles.css',
+                    names = {'/': 'index.html', '/styles.css': 'styles.css',
+                             '/js/utils.js': 'js/utils.js',
+                             '/js/views.js': 'js/views.js',
+                             '/js/editor.js': 'js/editor.js',
+                             '/js/runs.js': 'js/runs.js',
+                             '/js/auth.js': 'js/auth.js',
+                             '/js/presentation.js': 'js/presentation.js',
+                             '/js/main.js': 'js/main.js',
                              '/app/static/index.html': 'index.html',
-                             '/app/static/app.js': 'app.js',
-                             '/app/static/styles.css': 'styles.css'}
+                             '/app/static/styles.css': 'styles.css',
+                             '/app/static/js/utils.js': 'js/utils.js',
+                             '/app/static/js/views.js': 'js/views.js',
+                             '/app/static/js/editor.js': 'js/editor.js',
+                             '/app/static/js/runs.js': 'js/runs.js',
+                             '/app/static/js/auth.js': 'js/auth.js',
+                             '/app/static/js/presentation.js':
+                                 'js/presentation.js',
+                             '/app/static/js/main.js': 'js/main.js'}
                     if path in names:
                         types = {'.html': 'text/html',
                                  '.js': 'text/javascript',
