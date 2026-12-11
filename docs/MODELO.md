@@ -10,10 +10,16 @@ El cromosoma es un vector de reales en `[0,1]`. Cada actividad tiene una priorid
 | `m[k]` | Selecciona un tipo entre los tipos compatibles ordenados: `min(n−1, floor(g × n))`. |
 | `r[k]` | Selecciona una receta compatible dentro del tipo mediante la misma regla, en el orden del catálogo. |
 | `q[k]` | Selecciona `mínimo + floor(g × niveles) × incremento`, saturado al nivel máximo. Se limita al volumen cuantizado necesario para la demanda pendiente. |
-| `x[k,j]` | Preferencia de asignación: aplica una fracción `0.5 + 0.5g` del menor entre volumen disponible y demanda pendiente. El fragmento final se completa; las asignaciones efectivas son volúmenes reales derivados. |
-| `t[k]` | Demora de preparación `g × demora_máxima` desde la habilitación de la actividad, ajustada por disponibilidad y secuencia de mezcladora. |
+| `gx` | Preferencia de fracción de asignación: aplica una fracción `0.5 + 0.5g` del menor entre volumen disponible y demanda pendiente. El fragmento final se completa. **No es la variable `x[k,j]` del formulario**: los litros asignados por actividad y tanda (`x[k,j]` efectivos) son **salidas derivadas** del decodificador, no variables que el AG controle directamente. |
+| `gt` | Preferencia de demora de preparación: `g × demora_máxima` desde la habilitación de la actividad, ajustada por disponibilidad y secuencia de mezcladora. **No es el instante `t[k]` del formulario**: la hora efectiva de inicio de cada preparación es una **salida derivada** (precedencias, recursos y demora), no una variable libre. |
 
 Antes de producir se intenta aprovechar el sobrante compatible con vencimiento más próximo. Una reutilización toma el volumen disponible requerido, reemplaza la elección de receta de esa ranura y no genera una nueva tanda. Los sobrantes de la misma actividad pueden completarla incluso cuando la transferencia entre actividades está desactivada. Las ranuras no constituyen una matriz densa de todas las asignaciones: son una representación acotada y reparada de planes completos, con `x` y `t` efectivos exportados en el resultado.
+
+El reaprovechamiento es una política voraz del decodificador, no una decisión del AG: si hay un sobrante compatible y fresco, se usa obligatoriamente (por vencimiento más próximo). El AG no elige entre reutilizar o producir nuevo en esa ranura; influye indirectamente produciendo sobrantes con otras decisiones. En una ranura que reutiliza, los genes `gm`, `gr`, `gq`, `gx` y `gt` son condicionalmente neutros: no cambian la decisión de esa ranura (la receta y el volumen vienen de la tanda reutilizada).
+
+### Módulos y precedencias
+
+Los módulos son sectores constructivos independientes: el modelo **no infiere** precedencias a partir de los nombres o niveles (por ejemplo, un módulo llamado «Nivel 1» no depende automáticamente de los de planta baja). Toda precedencia debe declararse explícitamente en el escenario (`predecessors` de cada actividad). Los nombres de los módulos del caso base («Planta baja», «Nivel 1») son etiquetas del ejemplo, no dependencias estructurales.
 
 ## Programación y material fresco
 
