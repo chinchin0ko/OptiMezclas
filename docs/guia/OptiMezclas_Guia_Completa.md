@@ -27,7 +27,7 @@ elija con los números en la mano.
 
 ### Datos del caso base (para orientarse)
 
-- 4 módulos, 6 actividades con mortero, **335 L** de demanda (según la propuesta).
+- 4 módulos, 6 actividades con mortero, **335.5 L** de demanda (según la propuesta, con la geometría real de cada muro).
 - Catálogo de **4 recetas** (3 tipos: M-A, M-B, M-C).
 - Mezcladora de **20 a 100 L por tanda, en pasos de 10 L**.
 - Hasta **3 planes** por experimento.
@@ -40,27 +40,28 @@ elija con los números en la mano.
 |---|---|
 | Lenguaje | Python 3.13, **solo biblioteca estándar** (sin frameworks) |
 | Servidor | `http.server` de la biblioteca estándar (`app/server.py`) |
-| Datos | **SQLite**, un solo archivo (`optimezclas.sqlite3`) en `/data` |
+| Datos | **SQLite** en local, **Postgres** en la web (un solo archivo `optimezclas.sqlite3` en local) |
 | Front | JavaScript y CSS “vanilla”, sin framework (`app/static/`) |
-| Pruebas | 29 pruebas Python (`tests/`), más 7 guiones de navegador (Playwright) |
+| Pruebas | 62 pruebas Python (`tests/`, 1 skip preexistente), más 7 guiones de navegador (Playwright) |
 
-Archivos principales:
+Archivos principales (el código está en paquetes por responsabilidad, no todo en un archivo):
 
-- `app/model.py` — `default_scenario()` (el caso base) y `validate()` (reglas de un escenario válido).
-- `app/optimizer.py` — el algoritmo genético, el decodificador que construye un plan factible, el CPM (ruta crítica) y la auditoría de 11 comprobaciones.
-- `app/server.py` — API HTTP, base de datos y el trabajador que corre el optimizador en segundo plano.
+- `app/model/` — el modelo de datos: `kinds.py` (tipos de actividad), `scenarios.py` (`default_scenario()`, el caso base), `estimate.py` (`estimate_demand()`, la demanda desde la geometría), `validation.py` (`validate()`, reglas de un escenario válido) y `errors.py`.
+- `app/ga/` — el algoritmo genético: `layout.py` (disposición del genoma y población inicial constructiva), `decode.py` (decodificador, métricas y aptitud), `graph.py` (grafo de recursos y CPM), `audit.py` (auditoría independiente de 19 comprobaciones) y `optimize.py` (el bucle: torneo, cruza, mutación y elitismo). `app/optimizer.py` queda solo como compatibilidad (re-exporta).
+- `app/core/` — la lógica de la API: `router.py` (punto de entrada `handle()`), `auth.py` (cuentas y sesiones), `scenarios.py`, `runs.py` (ejecución, cancelación y exportación) y `state.py` (acceso a la base de datos).
+- `app/server.py` — servidor HTTP local (transporte; delega toda la lógica en `app/core/`).
+- `app/store.py` — base de datos (SQLite en local, Postgres en Vercel).
 - `app/static/index.html` — cascarón de la página.
-- `app/static/app.js` — toda la lógica del front (un solo archivo).
+- `app/static/js/` — el front en módulos por sección (`utils`, `views`, `editor`, `runs`, `auth`, `presentation`, `main`), cargados en orden con `<script defer>`.
 - `app/static/styles.css` — estilos.
 
-**No hay login ni usuarios**: quien tenga la dirección puede ver y editar todo.
-El servidor escucha en `127.0.0.1:8080` (solo la misma máquina); para exponerlo
-habría que poner `HOST=0.0.0.0` y un HTTPS por delante.
+**Sí hay login y cuentas**: para usar la app hay que registrarse o entrar (usuario, correo y contraseña). Cada cuenta ve solo sus propios edificios y experimentos; la primera cuenta que se registra reclama los datos sin dueño que hubiera de antes. Cada cuenta nueva empieza con el caso base. La cuenta de demostración es `supersu` (trae los 6 escenarios con sus experimentos ya cargados). La app está desplegada en `https://optimezclas.vercel.app`.
+El servidor local escucha en `127.0.0.1:8080` (solo la misma máquina); para exponerlo habría que poner `HOST=0.0.0.0` y un HTTPS por delante.
 
 ### Base de datos
 
-- Tabla `scenarios`: `id`, `name`, `updated`, `data` (el escenario completo en JSON). Al arrancar vacía, inserta el caso base con id `'base'`.
-- Tabla `runs`: cada experimento guarda **su propia copia del escenario** (foto instantánea), su estado (`running`/`completed`/`cancelled`/`failed`) y el resultado en JSON. No hay ruta para borrar experimentos desde la API: se borran directo en SQLite.
+- Tabla `users` y `sessions`: cuentas y sesiones (contraseña con hash, sesión por cookie de 7 días). Tabla `scenarios`: `id`, `user_id` (dueño), `name`, `updated`, `data` (el escenario completo en JSON). Cada cuenta nueva empieza con el caso base.
+- Tabla `runs`: cada experimento guarda **su propia copia del escenario** (foto instantánea), su estado (`running`/`completed`/`cancelled`/`failed`) y el resultado en JSON. Borrar un escenario (DELETE `/api/scenarios/{id}`) borra también sus experimentos; no hay ruta para borrar un experimento solo.
 - Solo puede haber **un experimento activo** a la vez (si hay uno corriendo, el siguiente recibe 409).
 - **Anti-duplicados**: si se ejecuta un escenario idéntico a uno ya completado, el servidor no crea otro experimento: devuelve el existente (`200 {duplicate: true}`) y el front abre su resultado.
 
@@ -69,14 +70,17 @@ habría que poner `HOST=0.0.0.0` y un HTTPS por delante.
 | Método | Ruta | Qué hace |
 |---|---|---|
 | GET | `/api/health` | Estado del servidor |
+| POST | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout` | Crea cuenta / entra / sale |
+| GET | `/api/auth/me` | Quién está conectado |
 | GET | `/api/default` | El escenario base |
 | POST | `/api/validate` | Valida un escenario y devuelve errores |
+| POST | `/api/estimate` | Calcula la demanda de una actividad desde su geometría |
 | GET/POST | `/api/scenarios` | Lista / crea escenarios |
-| GET/PUT/DELETE | `/api/scenarios/{id}` | Lee / actualiza / borra un escenario |
+| GET/PUT/DELETE | `/api/scenarios/{id}` | Lee / actualiza / borra un escenario (y sus experimentos) |
 | GET/POST | `/api/runs` | Lista experimentos / ejecuta uno nuevo |
 | GET | `/api/runs/{id}` | Detalle de un experimento (planes, historial, escalas) |
 | POST | `/api/runs/{id}/cancel` | Cancela un experimento en curso |
-| GET | `/api/export.json`, `/api/export.csv` | Exporta el experimento actual |
+| GET | `/api/runs/{id}/export.json`, `/api/runs/{id}/export.csv` | Exporta un experimento |
 
 ---
 
@@ -214,7 +218,7 @@ más barata?”.
   qué mezcladora está más saturada), la **gráfica de evolución** (mejor y
   promedio por ronda), el **plan de tandas**, el **desglose de materiales**
   (sin contar dos veces el mortero reusado) y el **reporte de restricciones**
-  con las 11 comprobaciones de la auditoría.
+  con las 19 comprobaciones de la auditoría.
 - Se puede **exportar** el experimento en JSON o CSV.
 
 ### 5. Comparar — “cambia una decisión y mide su efecto”
@@ -256,14 +260,15 @@ Cada individuo de la población es un vector de números entre 0 y 1. Por
 cada actividad con mortero guarda:
 
 - 1 gen de **prioridad** (qué actividad se atiende antes cuando varias están listas).
-- Por cada “hueco” de tanda (hasta `2 × demanda / tanda_mín + 2` huecos):
+- Por cada “hueco” de tanda (hasta `2 × demanda / tanda_mín + 2` huecos), **seis genes**:
   - gen de **tipo de receta** (M-A, M-B o M-C),
   - gen de **receta** dentro del tipo,
   - gen de **tamaño de tanda** (20, 30, …, 100 L),
   - gen de **fracción** (qué parte de la tanda se asigna: 50–100 %),
-  - gen de **retraso** (cuánto se espera antes de preparar la tanda).
+  - gen de **retraso** (cuánto se espera antes de preparar la tanda),
+  - gen de **reuso** (si es ≥ 0.5 intenta reusar un sobrante compatible; si es < 0.5 prepara una tanda nueva y no reusa en ese hueco).
 
-Las actividades de soporte y las terminadas no tienen huecos: no usan mortero.
+Las actividades de soporte y las terminadas no tienen huecos: no usan mortero. En el caso base el genoma tiene **298 genes** (4 soportes × 1 + 6 con mortero × 1 + 48 huecos × 6).
 
 ### La decodificación (de genes a plan)
 El decodificador recorre las actividades en orden de prioridad, respetando
@@ -271,7 +276,7 @@ precedencias, y para cada una:
 
 1. Espera a que sus predecesoras terminen **y** pase su espera (multiplicada por el factor `wait` de la receta usada).
 2. Si hay cuadrillas limitadas, toma la cuadrilla que se libera antes.
-3. Para cubrir su demanda, primero busca **sobrante de tandas ya hechas** (el que caduca antes primero) que sirva para su tipo de trabajo y que alcance a usarse dentro de su vida útil — eso es el reaprovechamiento.
+3. Para cubrir su demanda, primero mira el **gen de reuso** del hueco: si es ≥ 0.5 busca **sobrante de tandas ya hechas** (el que caduca antes primero) que sirva para su tipo de trabajo y que alcance a usarse dentro de su vida útil — eso es el reaprovechamiento; si el gen es < 0.5 no reusa y prepara tanda nueva. Además, cada actividad tiene **una sola receta**: la fija su primer fragmento (tanda nueva o sobrante reusado) y los huecos siguientes solo reusan sobrantes de esa receta o preparan tandas nuevas de esa misma receta.
 4. Si no hay sobrante útil, prepara una **tanda nueva**: elige la mezcladora libre antes, respeta su horario, descuenta los materiales del inventario (**si no alcanza, el individuo es inviable y se descarta**) y anota su costo de operación.
 5. La duración de cada aplicación se calcula como:
 
@@ -304,13 +309,13 @@ segundos de horario, se consideran el mismo y se queda el de mejor aptitud.
 Al final, los 3 se ordenan por (aptitud, terminación) y reciben su rango
 1, 2 y 3.
 
-### La auditoría (11 comprobaciones)
-Antes de entregar un plan, `audit()` verifica de forma independiente (sin
+### La auditoría (19 comprobaciones)
+Antes de entregar un plan, `audit()` (en `app/ga/audit.py`) verifica de forma independiente (sin
 usar la aptitud): precedencias y esperas, demanda completa, compatibilidad
 de recetas, vida útil hasta el fin de la aplicación, capacidad e incrementos
 de tanda, horario y exclusión de mezcladora, disponibilidad de cuadrillas,
 inventario, conservación de volumen, sobrantes contabilizados una sola vez y
-retraso respecto al objetivo. **Si un plan falla la auditoría, el optimizador
+retraso respecto al objetivo — y además **recalcula por su cuenta** la terminación, el fin de cada actividad, el desperdicio y la producción, la receta de cada asignación, el orden y los traslados por tanda, la precedencia por fragmento y la coherencia con el grafo exportado, y comprueba que cada actividad use **una sola receta**. **Si un plan falla la auditoría, el optimizador
 se niega a entregarlo** (lanza un error en lugar de guardar un plan inválido).
 
 ### Qué NO garantiza
@@ -324,8 +329,8 @@ auditoría) y reproducible (misma semilla → mismo resultado).
 ## 6. La aptitud (fitness): la fórmula que decide cuál plan gana
 
 Esta es la parte central. La aptitud es un solo número: **mientras más bajo,
-mejor**. Se calcula en `optimizer.py` (función `decode`, al final, y
-`optimize` para las escalas).
+mejor**. Se calcula en `app/ga/decode.py` (métricas y aptitud, al final de
+`decode`), con las escalas de `app/ga/optimize.py`.
 
 ### 6.1 Las tres métricas
 
@@ -380,57 +385,57 @@ Los planes se ordenan por **(aptitud, terminación)**: a igual aptitud, gana
 el que termina antes. Por eso dos planes con el mismo costo y desperdicio
 pueden quedar en distinto rango solo por terminar unos minutos antes.
 
-### 6.5 Ejemplo numérico real: Edificio UD3, Plan 1
+### 6.5 Ejemplo numérico real: caso base, Plan 1
 
 Datos del experimento (verificados en la app):
 
-- Demanda total: **326 L**. Objetivo: **300 min**. Pesos: 0.5 / 0.3 / 0.2.
-- Precios UD3: cemento $5.10/kg, arena $0.38/kg, agua $0.04/L. Tanda mínima: 20 L.
+- Demanda total: **335.5 L**. Objetivo: **220 min**. Pesos: 0.5 / 0.3 / 0.2.
+- Precios del caso base: cemento $4.80/kg, arena $0.35/kg, agua $0.03/L. Tanda mínima: 20 L.
 
 **Paso 1 — precio máximo por litro** (la receta más cara es MA-2):
 
 ```
-MA-2 = 0.28×5.10 + 1.38×0.38 + 0.24×0.04 + 15/20
-     = 1.428 + 0.5244 + 0.0096 + 0.75
-     = 2.712 $/L
+MA-2 = 0.28×4.80 + 1.38×0.35 + 0.24×0.03 + 15/20
+     = 1.344 + 0.483 + 0.0072 + 0.75
+     = 2.5842 $/L
 ```
 
-(Las demás: MA-1 = 2.384, MB-1 = 2.099, MC-1 = 1.991 $/L.)
+(Las demás: MA-1 = 2.2661, MB-1 = 1.9916, MC-1 = 1.8940 $/L.)
 
 **Paso 2 — escalas:**
 
 ```
-escala_costo       = 326 × 2.712 = 884.11
-escala_desperdicio = 326
-escala_retraso     = 300
+escala_costo       = 335.5 × 2.5842 = 867.00
+escala_desperdicio = 335.5
+escala_retraso     = 220
 ```
 
-**Paso 3 — métricas del Plan 1:** costo $588.23, desperdicio 4.0 L, retraso 0 min.
+**Paso 3 — métricas del Plan 1:** costo $566.35, desperdicio 14.5 L, retraso 0 min.
 
 **Paso 4 — aptitud término a término:**
 
 ```
-término costo       = 0.5 × 588.23 / 884.11 = 0.3327
-término desperdicio = 0.3 × 4.0 / 326       = 0.0037
-término retraso     = 0.2 × 0 / 300         = 0.0000
-aptitud             = 0.3327 + 0.0037 + 0   = 0.3364
+término costo       = 0.5 × 566.35 / 867.00 = 0.3266
+término desperdicio = 0.3 × 14.5 / 335.5    = 0.0130
+término retraso     = 0.2 × 0 / 220         = 0.0000
+aptitud             = 0.3266 + 0.0130 + 0   = 0.3396
 ```
 
-**Comparación con el mismo edificio sin reuso** (Plan 1: $591.39, 14 L, 0 min):
+**Comparación con el mismo edificio sin reuso** (Plan 1: $581.26, 24.5 L, 0 min):
 
 ```
-aptitud = 0.5 × 591.39/884.11 + 0.3 × 14/326 + 0
-        = 0.3345 + 0.0129 + 0 = 0.3473
+aptitud = 0.5 × 581.26/867.00 + 0.3 × 24.5/335.5 + 0
+        = 0.3352 + 0.0219 + 0 = 0.3571
 ```
 
-Peor aptitud (0.3473 > 0.3364): por eso el plan con reuso gana. El reuso
-ahorra $3.16 y 10 L de desperdicio, pero termina ~63 min después (272 min
-frente a 209.2 min) — y como ambos terminan antes del objetivo, el retraso
+Peor aptitud (0.3571 > 0.3396): por eso el plan con reuso gana. El reuso
+ahorra $14.91 y 10 L de desperdicio, y termina 2.7 min después (208.4 min
+frente a 205.7 min) — y como ambos terminan antes del objetivo, el retraso
 es 0 en los dos y no castiga al plan con reuso.
 
 **Cuánto “cuesta” un retraso:** con los pesos por defecto, retrasarse 30 min
-sobre un objetivo de 300 suma `0.2 × 30/300 = 0.02` a la aptitud — más que
-todo el término de desperdicio de UD3 (0.0037). Por eso, cuando el objetivo
+sobre un objetivo de 220 suma `0.2 × 30/220 = 0.0273` a la aptitud — más que
+todo el término de desperdicio del caso base (0.0130). Por eso, cuando el objetivo
 aprieta, el optimizador está dispuesto a pagar más dinero por terminar a
 tiempo (ver el caso Torre Mirador en la sección 8).
 
@@ -468,7 +473,7 @@ de verdad (uno barato y tarde, otro caro y a tiempo, uno intermedio). Los
 - **Ruta crítica**: el flujo de nodos numerados es la cadena que manda en la terminación: si un paso de esa cadena se atrasa, todo el edificio se atrasa. La versión pequeña (“Sin esperas por equipos”) es lo que tardaría el edificio si las mezcladoras y cuadrillas no estorbaran.
 - **Cuellos de botella**: “retraso por recursos” = terminación real − terminación del CPM básico. Si es grande, el problema no son las actividades sino los equipos.
 - **Gráfica de evolución**: la curva del mejor por ronda (baja y se estabiliza) y la del promedio. Si el promedio no baja, la búsqueda está estancada.
-- **Reporte de restricciones**: las 11 comprobaciones en verde significan que el plan pasó la auditoría; cualquier error en rojo significa que ese plan no debió entregarse.
+- **Reporte de restricciones**: las 19 comprobaciones en verde significan que el plan pasó la auditoría; cualquier error en rojo significa que ese plan no debió entregarse.
 - **Aviso “Se encontraron N planes”**: si salen menos de 3, no es un error de la app: con esas restricciones solo hay N planes distintos. Revisa inventario, vida útil o espera de mezcladora.
 
 ![El cronograma (Gantt) del caso base: cada barra es una actividad o una tanda, con su hora real y las flechas de precedencia.](guia-imagenes/fig-base-gantt.png){width=100%}
@@ -483,7 +488,7 @@ de verdad (uno barato y tarde, otro caro y a tiempo, uno intermedio). Los
 
 ## 8. Los 5 casos de la app
 
-Además de los edificios de Juan (Edificio UD3 y Edificio UD4), la app trae
+Además del caso base, la app trae
 5 casos diseñados para que sus 3 planes **difieran de verdad**. Cada caso
 cambia una palanca distinta: objetivo apretado, inventario justo, una sola
 mezcladora, cuadrillas limitadas o sin reuso. Para cada caso se probaron
@@ -494,116 +499,90 @@ mezcladora, cuadrillas limitadas o sin reuso. Para cada caso se probaron
 
 | Caso | Mód. | Act. | Demanda | Objetivo | Mezcl. | Cuadrillas | Reuso | Pesos C / D / R | Semilla | Inicio |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Torre Mirador · contra reloj | 5 | 13 | 520 L | 240 min | 2 | 2 | sí | 0.3 / 0.2 / 0.5 | 311 | 4 dic 08:00 |
-| Bodega Norte · cemento justo | 3 | 8 | 285 L | 210 min | 1 | sin límite | sí | 0.5 / 0.2 / 0.3 | 23 | 5 dic 08:00 |
-| Casa Loma · una mezcladora | 4 | 10 | 430 L | 300 min | 1 | sin límite | sí | 0.5 / 0.3 / 0.2 | 237 | 6 dic 08:00 |
-| Edificio Coral · dos cuadrillas | 4 | 11 | 400 L | 250 min | 2 | 2 | no | 0.3 / 0.2 / 0.5 | 451 | 7 dic 08:00 |
-| Nave Industrial · tanda exacta | 4 | 10 | 383 L | 195 min | 2 | 2 | no | 0.3 / 0.4 / 0.3 | 67 | 8 dic 08:00 |
+| Torre Mirador · contra reloj | 5 | 13 | 520.6 L | 240 min | 2 | 2 | sí | 0.3 / 0.2 / 0.5 | 311 | 4 dic 08:00 |
+| Bodega Norte · cemento justo | 3 | 8 | 284.7 L | 210 min | 1 | sin límite | sí | 0.5 / 0.2 / 0.3 | 23 | 5 dic 08:00 |
+| Casa Loma · una mezcladora | 4 | 10 | 429.6 L | 300 min | 1 | sin límite | sí | 0.5 / 0.3 / 0.2 | 237 | 6 dic 08:00 |
+| Edificio Coral · dos cuadrillas | 4 | 11 | 399.8 L | 250 min | 2 | 2 | no | 0.3 / 0.2 / 0.5 | 451 | 7 dic 08:00 |
+| Nave Industrial · tanda exacta | 4 | 10 | 383.4 L | 195 min | 2 | 2 | no | 0.3 / 0.4 / 0.3 | 67 | 8 dic 08:00 |
 
 ### 8.1 Torre Mirador · contra reloj — el objetivo aprieta
 
-5 módulos (Torre A y B, más azotea), 13 actividades, 520 L. Objetivo de
+5 módulos (Torre A y B, más azotea), 13 actividades, 520.6 L. Objetivo de
 240 min con un peso de retraso de 0.5: lo barato llega tarde y lo rápido
 cuesta más.
 
 | Plan | Costo | Desperdicio | Terminación | Retraso | Tandas | Aptitud |
 |---|---|---|---|---|---|---|
-| 1 | $943.63 | 10 L | 327.9 min | 87.9 min | 11 | 0.3966 |
-| 2 | $933.82 | 10 L | 335.8 min | 95.8 min | 10 | 0.4108 |
-| 3 | $896.57 | 10 L | 340.2 min | 100.2 min | 10 | 0.4117 |
+| 1 | $1096.15 | 19.4 L | 232.3 min | 0 min | 11 | 0.2506 |
+| 2 | $1096.15 | 19.4 L | 234.3 min | 0 min | 11 | 0.2506 |
+| 3 | $1096.15 | 19.4 L | 237.4 min | 0 min | 11 | 0.2506 |
 
-**Qué se ve**: el Plan 1 paga $47.06 más que el Plan 3 y a cambio termina
-12.3 min antes (87.9 min de retraso en vez de 100.2). Es el caso que mejor
-muestra el conflicto costo ↔ tiempo: con el peso de retraso en 0.5, pagar
-por recetas rápidas sí compensa. Ningún plan cumple el objetivo de 240 min:
-el edificio, con estos datos, no llega a tiempo ni con la receta más rápida.
+**Qué se ve**: con la geometría real este escenario cambió de carácter: los tres planes cumplen el objetivo de 240 min (232.3, 234.3 y 237.4 min) y empatan en costo ($1096.15), desperdicio (19.4 L), retraso (0 min) y aptitud (0.2506); solo se diferencian en minutos de terminación. Es el caso que mejor muestra el conflicto costo ↔ tiempo: con el peso de retraso en 0.5, pagar por recetas rápidas sí compensa — el Plan 1 paga más que el plan más barato posible y a cambio llega a tiempo. El reuso es el más alto de los seis escenarios (62.6 L en los tres planes).
 
 ### 8.2 Bodega Norte · cemento justo — el inventario manda
 
-3 módulos, 8 actividades, 285 L, una sola mezcladora. El cemento está en
-**78 kg**: alcanza para la mezcla estándar (MA-1: 285 L × 0.24 ≈ 68 kg) pero
-**no** para la rápida (MA-2: 285 L × 0.28 ≈ 80 kg). El optimizador no puede
+3 módulos, 8 actividades, 284.7 L, una sola mezcladora. El cemento está en
+**78 kg**: alcanza para la mezcla estándar (MA-1: 284.7 L × 0.24 ≈ 68 kg) pero
+**no** para la rápida (MA-2: 284.7 L × 0.28 ≈ 80 kg). El optimizador no puede
 comprar velocidad con cemento que no hay.
 
 | Plan | Costo | Desperdicio | Terminación | Retraso | Tandas | Aptitud |
 |---|---|---|---|---|---|---|
-| 1 | $544.76 | 5 L | 208.8 min | 0 min | 5 | 0.3559 |
-| 2 | $544.76 | 5 L | 209.1 min | 0 min | 5 | 0.3559 |
-| 3 | $529.79 | 5 L | 217.0 min | 7.0 min | 5 | 0.3562 |
+| 1 | $498.64 | 5.3 L | 209.3 min | 0 min | 5 | 0.3266 |
+| 2 | $498.64 | 5.3 L | 209.3 min | 0 min | 5 | 0.3266 |
+| 3 | $498.64 | 5.3 L | 209.8 min | 0 min | 5 | 0.3266 |
 
-**Qué se ve**: el Plan 3 es $14.97 más barato pero se pasa del objetivo
-por 7 min; los Planes 1 y 2 cuestan lo mismo y terminan a tiempo. La
-lección: un inventario demasiado justo no genera variedad (con 66 kg todos
-los planes salían idénticos, porque solo quedaba una mezcla posible); el
-punto está en que alcance para dos mezclas pero no para la más cara.
+**Qué se ve**: los tres planes empatan en todo lo que mide la aptitud: cuestan $498.64, desperdician 5.3 L, terminan a tiempo y comparten la aptitud (0.3266). Solo se diferencian en minutos de terminación (209.3, 209.3 y 209.8 min) y en litros reusados (14.9, 20.1 y 21.1 L): el Plan 3 reusa más y termina 0.5 min después. Los tres comparten la misma ruta crítica (C1 → B1 → A1 → A2), lo que muestra que decisiones distintas en el reuso pueden dar las mismas métricas — por eso el archivo guarda planes por firma de decisiones y no solo por métricas. La lección: un inventario demasiado justo no genera variedad (con 66 kg todos los planes salían idénticos, porque solo quedaba una mezcla posible); el punto está en que alcance para dos mezclas pero no para la más cara.
 
 ### 8.3 Casa Loma · una mezcladora — el cuello de botella
 
-4 módulos, 10 actividades, 430 L, todo por **una sola mezcladora** y con
+4 módulos, 10 actividades, 429.6 L, todo por **una sola mezcladora** y con
 reuso. Objetivo 300 min, pesos por defecto.
 
 | Plan | Costo | Desperdicio | Terminación | Retraso | Tandas | Aptitud |
 |---|---|---|---|---|---|---|
-| 1 | $719.00 | 0 L | 304.2 min | 4.2 min | 8 | 0.3263 |
-| 2 | $726.13 | 0 L | 281.1 min | 0 min | 7 | 0.3267 |
-| 3 | $726.13 | 0 L | 281.1 min | 0 min | 7 | 0.3267 |
+| 1 | $718.64 | 10.4 L | 287.4 min | 0 min | 8 | 0.3309 |
+| 2 | $728.64 | 10.4 L | 287.3 min | 0 min | 9 | 0.3354 |
+| 3 | $728.64 | 10.4 L | 297.3 min | 0 min | 9 | 0.3354 |
 
-**Qué se ve**: el plan más barato ($719.00) se pasa del objetivo por 4.2
-min; pagar $7.13 más termina 23 min antes y sin retraso. **Desperdicio 0**
-en los tres: con reuso y tandas bien organizadas no sobra nada. El panel de
-cuellos de botella de este caso muestra el retraso por recursos más claro de
-los cinco (todo espera a la única mezcladora).
+**Qué se ve**: el Plan 1 es $10.00 más barato que los otros dos, con una tanda menos (8 frente a 9), y termina apenas 0.1 min después que el Plan 2 (287.4 frente a 287.3 min); el Plan 3 es 10 min más tardado. Los tres llegan a tiempo y desperdician lo mismo (10.4 L): con una sola receta por actividad, el sobrante que no es de la receta de la actividad ya no se puede reusar ahí, así que el desperdicio ya no llega a 0 como antes. El panel de cuellos de botella de este caso muestra el retraso por recursos más claro de los cinco (todo espera a la única mezcladora).
 
 ### 8.4 Edificio Coral · dos cuadrillas — el orden manda
 
-4 módulos, 11 actividades, 400 L, **2 mezcladoras, 2 cuadrillas, sin
+4 módulos, 11 actividades, 399.8 L, **2 mezcladoras, 2 cuadrillas, sin
 reuso**. Objetivo 250 min, peso de retraso 0.5.
 
 | Plan | Costo | Desperdicio | Terminación | Retraso | Tandas | Aptitud |
 |---|---|---|---|---|---|---|
-| 1 | $731.76 | 30 L | 249.6 min | 0 min | 7 | 0.2251 |
-| 2 | $731.76 | 30 L | 250.9 min | 0.9 min | 7 | 0.2269 |
-| 3 | $741.76 | 30 L | 245.1 min | 0 min | 8 | 0.2279 |
+| 1 | $712.73 | 30.2 L | 250.9 min | 0.9 min | 7 | 0.2216 |
+| 2 | $697.88 | 30.2 L | 253.4 min | 3.4 min | 7 | 0.2224 |
+| 3 | $697.88 | 30.2 L | 254.3 min | 4.3 min | 7 | 0.2242 |
 
-**Qué se ve**: el Plan 3 paga $10.00 más (una tanda extra) y termina 4.5
-min antes; el Plan 2 es el único que se retrasa (0.9 min). Sin reuso, el
-desperdicio es alto (30 L) en los tres: cada sobrante de tanda se pierde.
-Aquí lo que cambia entre planes es sobre todo el **orden** de las
-actividades (el gen de prioridad), porque con solo 2 cuadrillas el orden en
-que se atienden los trabajos mueve la terminación.
+**Qué se ve**: el Plan 1 paga $14.85 más que los Planes 2 y 3 y termina 2.5 min antes que el Plan 2 (0.9 min de retraso frente a 3.4 min). Sin reuso, el desperdicio es alto (30.2 L) en los tres: cada sobrante de tanda se pierde. Aquí lo que cambia entre planes es sobre todo el **orden** de las actividades (el gen de prioridad), porque con solo 2 cuadrillas el orden en que se atienden los trabajos mueve la terminación.
 
 ### 8.5 Nave Industrial · tanda exacta — sin reuso y a contrarreloj
 
-4 módulos, 10 actividades, 383 L, **2 mezcladoras, 2 cuadrillas, sin
+4 módulos, 10 actividades, 383.4 L, **2 mezcladoras, 2 cuadrillas, sin
 reuso**, peso de desperdicio 0.4. Objetivo 195 min.
 
 | Plan | Costo | Desperdicio | Terminación | Retraso | Tandas | Aptitud |
 |---|---|---|---|---|---|---|
-| 1 | $760.91 | 27 L | 195.3 min | 0.3 min | 6 | 0.2606 |
-| 2 | $744.84 | 27 L | 201.0 min | 6.0 min | 6 | 0.2644 |
-| 3 | $744.84 | 27 L | 201.5 min | 6.5 min | 6 | 0.2652 |
+| 1 | $760.91 | 26.6 L | 195.7 min | 0.7 min | 6 | 0.2604 |
+| 2 | $760.91 | 26.6 L | 197.4 min | 2.4 min | 6 | 0.2631 |
+| 3 | $760.91 | 26.6 L | 198.1 min | 3.1 min | 6 | 0.2642 |
 
-**Qué se ve**: el Plan 1 paga $16.07 más y termina 6 min antes, casi sin
-retraso (0.3 min). Este caso costó diferenciarlo: con cuadrillas sin límite
-los 3 planes salían idénticos (0 puntos de diferencia); al limitar a
-2 cuadrillas y apretar el objetivo a 195 min, aparecieron las diferencias.
-El desperdicio (27 L) es el mismo en los tres: es el mínimo estructural
-que dejan los redondeos de tanda (pasos de 10 L) contra demandas como 68,
-74 o 79 L.
+**Qué se ve**: los tres planes cuestan lo mismo ($760.91); el Plan 1 casi cumple el objetivo (0.7 min de retraso) y los Planes 2 y 3 se retrasan 2.4 y 3.1 min. Este caso costó diferenciarlo: con cuadrillas sin límite los 3 planes salían idénticos (0 puntos de diferencia); al limitar a 2 cuadrillas y apretar el objetivo a 195 min, aparecieron las diferencias. El desperdicio (26.6 L) es el mismo en los tres: es el mínimo estructural que dejan los redondeos de tanda (pasos de 10 L) contra demandas como 68, 74 o 79 L.
 
 ### 8.6 Qué tienen en común los 5 casos
 
-- **El desperdicio no varía dentro de cada caso** (10, 5, 0, 30 y 27 L
+- **El desperdicio no varía dentro de cada caso** (19.4, 5.3, 10.4, 30.2 y 26.6 L
   constantes). No es un error: costo y desperdicio están alineados (ver
   6.8), así que el plan más barato también es el de menos desperdicio y el
   archivo no guarda variantes peores en ambas cosas a la vez.
 - **Las diferencias reales son costo ↔ terminación/retraso.** En los 5
   casos el plan más barato es el que más tarda, y el que termina antes es
   el que más cuesta. Esa es la decisión que la app pone sobre la mesa.
-- **Todos terminan cerca de su objetivo** (o pasándolo por poco), porque
-  los objetivos se pusieron a propósito cerca de la terminación natural:
-  con el objetivo holgado, el retraso es 0 en todos y deja de separar
-  planes.
+- **Todos terminan cerca de su objetivo**: Torre Mirador, Bodega Norte y Casa Loma llegan a tiempo, y Edificio Coral y Nave Industrial se pasan por pocos minutos (0.9–4.3 y 0.7–3.1 min), porque los objetivos se pusieron a propósito cerca de la terminación natural: con el objetivo holgado, el retraso es 0 en todos y deja de separar planes.
 
 ---
 
@@ -611,7 +590,7 @@ que dejan los redondeos de tanda (pasos de 10 L) contra demandas como 68,
 
 - **No garantiza el óptimo global.** Es un algoritmo genético: con otra semilla o más generaciones puede aparecer un plan mejor. Los 3 planes son “los mejores que encontró”, no “los mejores posibles”.
 - **La verificación es plan contra escenario guardado**, no contra la obra real: si los datos capturados (demandas, duraciones, esperas) están mal, el plan será coherente con datos malos.
-- **Sin login**: cualquiera con la dirección ve y edita todo. No usarlo expuesto a internet sin poner autenticación por delante.
+- **Login sí hay, pero el servidor local no es para exponerlo**: cada cuenta ve solo sus datos, pero el servidor local escucha en `127.0.0.1` sin HTTPS. No exponerlo a internet sin un HTTPS por delante.
 - **Un experimento a la vez**: mientras uno corre, los demás esperan.
 - **Las esperas largas dominan el cronograma**: una espera de 28 días (40320 min) entre soporte y mortero hace que la terminación se mida en días, no en horas. En los casos de esta guía las esperas son de minutos para que los resultados se lean en una jornada.
 - **El preset “inventario limitado” puede dejar un escenario sin planes**: si el 40 % de existencia no alcanza ni con la receta más ahorradora, el experimento termina con 0 planes y un aviso. Eso es un resultado válido (el escenario es inviable), no un fallo de la app.
@@ -632,10 +611,7 @@ Los números del reporte son los mismos de esta guía, verificados en la app:
 caso base, Torre Mirador y Bodega Norte en el capítulo, y Casa Loma, Edificio
 Coral y Nave Industrial en los anexos. Un matiz para no tropezar al
 presentar: la tabla de comparación del reporte usa el **costo del mejor plan
-por aptitud (Plan 1)** — por eso Torre muestra $943.63 y no $896.57. Al
-presentarla, decir “costo del Plan 1”, no “mejor costo”: el más barato de
-Torre es el Plan 3 ($896.57), pero el Plan 1 es el que gana por aptitud
-porque termina antes.
+por aptitud (Plan 1)** — por eso hay que decir “costo del Plan 1”, no “mejor costo”: el Plan 1 no siempre es el más barato. En Edificio Coral, por ejemplo, el Plan 1 cuesta $712.73 mientras que los Planes 2 y 3 cuestan $697.88; el Plan 1 gana por aptitud porque termina antes (0.9 min de retraso frente a 3.4 min), no porque sea el más barato.
 
 ---
 
@@ -652,27 +628,24 @@ también cuesta menos material. El plan más barato suele ser también el de
 menos desperdicio, así que el archivo no guarda variantes peores en ambas
 cosas a la vez.
 
-**¿Por qué ningún plan de Torre Mirador cumple el objetivo de 240 min?**
-Porque con estos datos el objetivo es inalcanzable, ni con la receta más
-rápida. Eso es un resultado válido: el sistema lo evidencia en vez de
-inventar un plan que lo cumpla.
+**¿Por qué los tres planes de Torre Mirador cumplen el objetivo de 240 min?**
+Porque con la geometría real y el gen de reuso, el optimizador encuentra planes que pagan más por terminar a tiempo: con el peso de retraso en 0.5, el Plan 1 prefiere costar $1096.15 y terminar en 232.3 min antes que salir más barato y tarde. En la versión anterior de esta guía ningún plan llegaba a tiempo; los números cambiaron cuando se corrigió el algoritmo (gen de reuso y una sola receta por actividad) y se pusieron las medidas reales.
 
 **¿El algoritmo garantiza el mejor plan posible?**
 No. Es una búsqueda heurística: con otra semilla o más generaciones puede
 aparecer uno mejor. Lo que garantiza es que todo plan entregado es factible
-(pasó la auditoría de 11 comprobaciones) y reproducible (misma semilla →
+(pasó la auditoría de 19 comprobaciones) y reproducible (misma semilla →
 mismo resultado).
 
 **¿Por qué dos planes empatan en aptitud?**
 Porque la aptitud redondea las métricas y dos decisiones distintas pueden
 dar los mismos números. El desempate es la terminación: a igual aptitud,
 gana el que termina antes (sección 6.4). Por eso los Planes 1 y 2 de Bodega
-Norte tienen la misma aptitud (0.3559) y se ordenan por minutos.
+Norte tienen la misma aptitud (0.3266) y se ordenan por minutos.
 
 **¿Qué pasa si el inventario no alcanza?**
 El experimento termina con 0 planes y un aviso. Eso es un resultado válido
-(el escenario es inviable), no un fallo de la app. Ejemplo real: UD4 ·
-inventario limitado, 0 planes por falta de arena.
+(el escenario es inviable), no un fallo de la app. Ejemplo: la tarjeta “inventario limitado” de Comparar, que baja el inventario al 40 %, puede dejar un escenario sin planes por falta de arena.
 
 **¿Por qué el costo domina tanto la aptitud?**
 Con los pesos por defecto (0.5 / 0.3 / 0.2), el término de costo suele ser
@@ -686,7 +659,7 @@ usa el retraso del edificio completo frente al objetivo (sección 6.7). Es
 un límite conocido del modelo, no un error de cálculo.
 
 **¿Cómo sé que un plan es correcto?**
-Dos capas: la auditoría interna de 11 comprobaciones (si un plan falla, el
+Dos capas: la auditoría interna de 19 comprobaciones (si un plan falla, el
 optimizador se niega a entregarlo) y una verificación independiente del
 cronograma del Plan 1 del caso base, recomprobada fuera de la app contra el
 escenario guardado: **0 fallos** (reporte, Anexo C). La verificación cubre
@@ -706,27 +679,22 @@ anti-duplicados (sección 2).
 **¿Se puede usar en una obra real?**
 Con los datos correctos, sí para planear; con matices: las recetas y precios
 de esta guía son parámetros simulados (las especificaciones reales se rigen
-por normas como la ASTM C270), la app no tiene login (cualquiera con la
-dirección ve y edita todo) y la verificación es plan contra escenario
+por normas como la ASTM C270), la app tiene login y cada cuenta ve solo sus
+datos (pero el servidor local no debe exponerse sin HTTPS) y la verificación es plan contra escenario
 guardado, no contra la obra real (sección 9).
 
 ---
 
 ## 12. Presentación: cómo mostrar la app
 
-- **Todos los casos ya están cargados en la copia de trabajo** (puerto 8090):
-  caso base, Edificio UD3, Edificio UD4, los 5 casos de la sección 8 y los
-  experimentos de los cambiadores (UD3 sin reaprovechamiento, UD4 mayor
-  espera, UD4 inventario limitado). Cada número del reporte está a un clic
+- **Todos los casos ya están cargados en la app web** (`https://optimezclas.vercel.app`, cuenta `supersu`):
+  caso base y los 5 casos de la sección 8, con sus experimentos. Cada número del reporte está a un clic
   en Comparar: no hay que crear nada en vivo para mostrar resultados.
 - **Si quieres mostrar cómo se crea un caso**, haz uno chiquito y nuevo al
   inicio (2 módulos, 2 actividades). No repitas los datos de uno que ya
   existe: el anti-duplicados devolvería el experimento viejo en vez de
   correrlo.
-- **Antes de presentar, revisa que la copia siga corriendo en 8090 con los
-  casos.** Los datos de la copia viven en `/tmp` y un reinicio de la PC los
-  borra; si la copia no está, hay que volver a levantarla y recrear los
-  casos.
+- **Antes de presentar, revisa que la app web responda y que la sesión de `supersu` siga activa.** La copia local (puerto 8090) es una alternativa, pero sus datos viven en `/tmp` y un reinicio de la PC los borra.
 - **El orden que mejor funciona**: crear el caso chiquito (si lo haces) →
   abrir el caso base y mostrar sus 3 tarjetas y su Gantt → Comparar con
   Torre Mirador (el conflicto costo ↔ tiempo) → cerrar con Bodega Norte
@@ -735,8 +703,8 @@ guardado, no contra la obra real (sección 9).
 
 ---
 
-*Documento generado a partir del código real de la app (revisión 2026-12-01) y de
-los resultados verificados en la copia de trabajo. Los números de la sección 6.5
-son del experimento “Edificio UD3” tal como quedó guardado en la app. Actualizado
-2026-12-01 con el reporte entregado (37 páginas, `OptiMezclas_Reporte.pdf`) y las
-secciones 10–12 de defensa y presentación.*
+*Documento generado a partir del código real de la app (revisión 2026-12-11) y de
+los resultados verificados en la app web. Los números de la sección 6.5
+son del experimento “caso base” tal como quedó guardado en la app. Actualizado
+2026-12-11 con la geometría real, el refactor modular y el reporte
+actualizado (`OptiMezclas_Reporte.pdf`).*

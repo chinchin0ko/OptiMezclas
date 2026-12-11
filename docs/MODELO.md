@@ -32,7 +32,7 @@ Cada actividad con mortero puede llevar un campo opcional `geometry` con las dim
 
 Campos comunes (metros y m²): `largo` (> 0), `alto` (> 0), `vanos` (≥ 0, por defecto 0: puertas y ventanas que se descuentan). Para block y ladrillo, además (centímetros): `pieza_largo`, `pieza_alto`, `junta` y `espesor` del muro. Para aplanado, además: `espesor` del aplanado en cm.
 
-Fórmulas (`estimate_demand`, en `app/model.py`; `POST /api/estimate`):
+Fórmulas (`estimate_demand`, en `app/model/estimate.py`; `POST /api/estimate`):
 
 - Área bruta = `largo × alto`; área neta = `máx(0, área bruta − vanos)`, que debe ser > 0.
 - **Aplanado:** rendimiento = `espesor × 10` L/m²; demanda = `área neta × rendimiento`.
